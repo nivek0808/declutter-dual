@@ -121,10 +121,14 @@ public struct MissionLibrary: Sendable {
 
     public static func bagEquivalentText(forItems count: Int) -> String {
         switch count {
-        case ...0: "Ready to start"
-        case 1...4: "\(count) \(count == 1 ? "win" : "wins") logged"
-        case 5...14: "\(count) cleared · ~½ bag"
-        case 15...29: "\(count) cleared · ~1 full bag"
+        case ...0:
+            return "Ready to start"
+        case 1...4:
+            return "\(count) \(count == 1 ? "win" : "wins") logged"
+        case 5...14:
+            return "\(count) cleared · ~½ bag"
+        case 15...29:
+            return "\(count) cleared · ~1 full bag"
         default:
             let bags = max(2, count / 15)
             return "\(count) cleared · ~\(bags) bags!"

@@ -45,10 +45,20 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Unstuff
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
         CODE_SIGN_STYLE: Automatic
     dependencies:
       - package: UnstuffCore
       - target: UnstuffWidgets
+        embed: true
+        codeSign: true
+      - target: UnstuffMonitor
+        embed: true
+        codeSign: true
+      - target: UnstuffShieldConfig
+        embed: true
+        codeSign: true
+      - target: UnstuffShieldAction
         embed: true
         codeSign: true
     scheme:
@@ -72,6 +82,70 @@ targets:
         PRODUCT_NAME: UnstuffWidgets
         INFOPLIST_KEY_CFBundleDisplayName: Unstuff Widgets
         SKIP_INSTALL: "YES"
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - package: UnstuffCore
+
+  UnstuffMonitor:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ScreenTime/Monitor
+      - path: Shared/SharedSelectionStore.swift
+    info:
+      path: ScreenTime/Monitor/Info.plist
+    entitlements:
+      path: ScreenTime/Monitor/UnstuffMonitor.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.monitor
+        PRODUCT_NAME: UnstuffMonitor
+        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Monitor
+        SKIP_INSTALL: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - package: UnstuffCore
+
+  UnstuffShieldConfig:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ScreenTime/ShieldConfig
+    info:
+      path: ScreenTime/ShieldConfig/Info.plist
+    entitlements:
+      path: ScreenTime/ShieldConfig/UnstuffShieldConfig.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.shield-config
+        PRODUCT_NAME: UnstuffShieldConfig
+        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Shield UI
+        SKIP_INSTALL: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - package: UnstuffCore
+
+  UnstuffShieldAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ScreenTime/ShieldAction
+    info:
+      path: ScreenTime/ShieldAction/Info.plist
+    entitlements:
+      path: ScreenTime/ShieldAction/UnstuffShieldAction.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.shield-action
+        PRODUCT_NAME: UnstuffShieldAction
+        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Shield Action
+        SKIP_INSTALL: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
         CODE_SIGN_STYLE: Automatic
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
     dependencies:

@@ -1,6 +1,9 @@
 import SwiftData
 import SwiftUI
 import UnstuffCore
+#if ENABLE_SCREEN_TIME_LOCK
+import FamilyControls
+#endif
 
 struct SettingsView: View {
     let profile: UserProfile
@@ -12,9 +15,10 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
-    var screenTime = ScreenTimeBridge.shared
+    @State private var screenTime = ScreenTimeBridge.shared
 
     @State private var showResetConfirm = false
+    @State private var showAppPicker = false
 
     private var clearedDayCount: Int {
         var set = Set<Int>()
@@ -32,6 +36,27 @@ struct SettingsView: View {
         KipStateEngine.shellStage(forCompletedDays: clearedDayCount)
     }
 
+    private var morningScheduleDate: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: profile.morningLockHour,
+                    minute: profile.morningLockMinute,
+                    second: 0,
+                    of: Date()
+                ) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                profile.morningLockHour = comps.hour ?? 8
+                profile.morningLockMinute = comps.minute ?? 0
+                try? modelContext.save()
+                screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+                onStateMutated()
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -40,8 +65,8 @@ struct SettingsView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                         shellGallerySection
-                        rulesSection
                         appLockSection
+                        rulesSection
                         proSection
                     }
                     .padding(18)
@@ -58,6 +83,17 @@ struct SettingsView: View {
             } message: {
                 Text("This restarts your day counter to Day 1 while keeping your Clutter Receipt archive intact.")
             }
+            #if ENABLE_SCREEN_TIME_LOCK
+            .familyActivityPicker(isPresented: $showAppPicker, selection: $screenTime.activitySelection)
+            .onChange(of: screenTime.selectedAppCount) { _, newCount in
+                if newCount > 0 && screenTime.isAuthorized {
+                    profile.accountabilityStyle = .appLock
+                    try? modelContext.save()
+                    screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+                    onStateMutated()
+                }
+            }
+            #endif
         }
     }
 
@@ -100,6 +136,98 @@ struct SettingsView: View {
                                     .foregroundStyle(isUnlocked ? UnstuffTheme.sage : UnstuffTheme.mutedInk(for: colorScheme))
                             }
                             .frame(width: 136)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - App Lock (Live Family Controls & Shield Controls)
+
+    private var appLockSection: some View {
+        SolidContentCard(cornerRadius: 22, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("App Lock (Declutter to Unlock)", systemImage: "lock.shield.fill")
+                        .font(.system(.headline, design: .rounded, weight: .bold))
+                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                    Spacer()
+                    Text(screenTime.isAuthorized ? (screenTime.isShieldingActive ? "LOCKED" : "ARMED") : "SETUP")
+                        .font(.caption2.weight(.heavy))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            (screenTime.isShieldingActive ? UnstuffTheme.coral : UnstuffTheme.sage).opacity(0.18),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(screenTime.isShieldingActive ? UnstuffTheme.coral : UnstuffTheme.sage)
+                }
+
+                Text(screenTime.statusMessage)
+                    .font(.footnote)
+                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+
+                if screenTime.isEntitlementEnabled {
+                    if !screenTime.isAuthorized {
+                        Button {
+                            Task { await screenTime.requestAuthorization() }
+                        } label: {
+                            Label("Connect Screen Time", systemImage: "checkmark.shield.fill")
+                                .font(.subheadline.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .foregroundStyle(.white)
+                        }
+                        .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                    } else {
+                        HStack(spacing: 10) {
+                            Button {
+                                HapticsAndAudio.shared.playTap()
+                                showAppPicker = true
+                            } label: {
+                                Label(
+                                    screenTime.selectedAppCount == 0 ? "Choose Apps to Lock" : "Edit Apps (\(screenTime.selectedAppCount))",
+                                    systemImage: "apps.iphone"
+                                )
+                                .font(.subheadline.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .foregroundStyle(.white)
+                            }
+                            .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+
+                            if screenTime.selectedAppCount > 0 {
+                                Button {
+                                    HapticsAndAudio.shared.playTap()
+                                    if screenTime.isShieldingActive {
+                                        screenTime.removeShield()
+                                        profile.isAppLockShielded = false
+                                    } else {
+                                        screenTime.applyShield()
+                                        profile.isAppLockShielded = true
+                                    }
+                                    try? modelContext.save()
+                                    onStateMutated()
+                                } label: {
+                                    Text(screenTime.isShieldingActive ? "Unlock" : "Lock Now")
+                                        .font(.subheadline.weight(.bold))
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                }
+                                .glassEffect(.regular.interactive(), in: Capsule())
+                            }
+                        }
+
+                        if screenTime.selectedAppCount > 0 {
+                            DatePicker(
+                                "Daily Morning Lock",
+                                selection: morningScheduleDate,
+                                displayedComponents: .hourAndMinute
+                            )
+                            .font(.subheadline.weight(.medium))
+                            .padding(.top, 4)
                         }
                     }
                 }
@@ -190,47 +318,6 @@ struct SettingsView: View {
                 }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(UnstuffTheme.coral)
-            }
-        }
-    }
-
-    // MARK: - App Lock (Screen Time Entitlement Bridge)
-
-    private var appLockSection: some View {
-        SolidContentCard(cornerRadius: 22, padding: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("App Lock (Declutter to Unlock)", systemImage: "lock.shield.fill")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                    Spacer()
-                    Text(screenTime.isEntitlementEnabled ? "READY" : "PENDING APPLE")
-                        .font(.caption2.weight(.heavy))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            (screenTime.isEntitlementEnabled ? UnstuffTheme.sage : UnstuffTheme.gold).opacity(0.20),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(screenTime.isEntitlementEnabled ? UnstuffTheme.sage : UnstuffTheme.kraftDark)
-                }
-
-                Text(screenTime.statusMessage)
-                    .font(.footnote)
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-
-                if screenTime.isEntitlementEnabled {
-                    Button {
-                        Task { await screenTime.requestAuthorization() }
-                    } label: {
-                        Text(screenTime.isAuthorized ? "Screen Time Connected" : "Connect Screen Time")
-                            .font(.subheadline.weight(.bold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .foregroundStyle(.white)
-                    }
-                    .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
-                }
             }
         }
     }

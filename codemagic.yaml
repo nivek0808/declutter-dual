@@ -19,6 +19,9 @@ workflows:
       vars:
         IOS_BUNDLE_ID: "com.kevin.unstuff"
         WIDGET_BUNDLE_ID: "com.kevin.unstuff.widgets"
+        MONITOR_BUNDLE_ID: "com.kevin.unstuff.monitor"
+        SHIELD_CONFIG_BUNDLE_ID: "com.kevin.unstuff.shield-config"
+        SHIELD_ACTION_BUNDLE_ID: "com.kevin.unstuff.shield-action"
         XCODE_PROJECT: "Unstuff.xcodeproj"
         XCODE_SCHEME: "Unstuff"
       xcode: latest
@@ -45,8 +48,14 @@ workflows:
             NEXT_BUILD="${PROJECT_BUILD_NUMBER:-1}"
           fi
           echo "Using build number: $NEXT_BUILD"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" App/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" Widgets/Info.plist
+          for plist in \
+            App/Info.plist \
+            Widgets/Info.plist \
+            ScreenTime/Monitor/Info.plist \
+            ScreenTime/ShieldConfig/Info.plist \
+            ScreenTime/ShieldAction/Info.plist; do
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" "$plist"
+          done
           sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"$NEXT_BUILD\"/" project.yml
           xcodegen generate
       - name: Set up code signing (permanent single Apple Distribution key)
@@ -59,14 +68,18 @@ workflows:
           fi
           printf '%b\n' "$CERTIFICATE_PRIVATE_KEY" > /tmp/cert_key.pem
           chmod 600 /tmp/cert_key.pem
-          app-store-connect fetch-signing-files "$IOS_BUNDLE_ID" \
-            --type IOS_APP_STORE \
-            --certificate-key=@file:/tmp/cert_key.pem \
-            --create
-          app-store-connect fetch-signing-files "$WIDGET_BUNDLE_ID" \
-            --type IOS_APP_STORE \
-            --certificate-key=@file:/tmp/cert_key.pem \
-            --create
+          for bundle_id in \
+            "$IOS_BUNDLE_ID" \
+            "$WIDGET_BUNDLE_ID" \
+            "$MONITOR_BUNDLE_ID" \
+            "$SHIELD_CONFIG_BUNDLE_ID" \
+            "$SHIELD_ACTION_BUNDLE_ID"; do
+            echo "Fetching signing files for $bundle_id..."
+            app-store-connect fetch-signing-files "$bundle_id" \
+              --type IOS_APP_STORE \
+              --certificate-key=@file:/tmp/cert_key.pem \
+              --create
+          done
           keychain add-certificates
           xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Build IPA for App Store / TestFlight

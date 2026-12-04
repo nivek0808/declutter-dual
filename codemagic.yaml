@@ -1,0 +1,114 @@
+workflows:
+  ios-testflight-release:
+    name: Unstuff iOS TestFlight Release
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: dialed_asc
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    environment:
+      groups:
+        - app-store-connect
+      vars:
+        IOS_BUNDLE_ID: "com.kevin.unstuff"
+        WIDGET_BUNDLE_ID: "com.kevin.unstuff.widgets"
+        XCODE_PROJECT: "Unstuff.xcodeproj"
+        XCODE_SCHEME: "Unstuff"
+      xcode: latest
+    scripts:
+      - name: Generate Xcode project with XcodeGen
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+      - name: Run UnstuffCore Swift package tests
+        script: |
+          set -e
+          swift test --package-path Packages/UnstuffCore
+      - name: Increment build number
+        script: |
+          set -e
+          if [ -n "${APP_STORE_APPLE_ID:-}" ]; then
+            LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+            [[ "$LATEST_BUILD_NUMBER" =~ ^[0-9]+$ ]] || LATEST_BUILD_NUMBER=0
+            NEXT_BUILD=$((LATEST_BUILD_NUMBER + 1))
+          else
+            NEXT_BUILD="${PROJECT_BUILD_NUMBER:-1}"
+          fi
+          echo "Using build number: $NEXT_BUILD"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" Widgets/Info.plist
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"$NEXT_BUILD\"/" project.yml
+          xcodegen generate
+      - name: Set up code signing (permanent single Apple Distribution key)
+        script: |
+          set -e
+          keychain initialize
+          if [ -z "${CERTIFICATE_PRIVATE_KEY:-}" ]; then
+            echo "ERROR: CERTIFICATE_PRIVATE_KEY is missing from the app-store-connect variable group."
+            exit 1
+          fi
+          printf '%b\n' "$CERTIFICATE_PRIVATE_KEY" > /tmp/cert_key.pem
+          chmod 600 /tmp/cert_key.pem
+          app-store-connect fetch-signing-files "$IOS_BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key=@file:/tmp/cert_key.pem \
+            --create
+          app-store-connect fetch-signing-files "$WIDGET_BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key=@file:/tmp/cert_key.pem \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Build IPA for App Store / TestFlight
+        script: |
+          set -e
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        expire_build_submitted_for_review: true
+
+  ios-pr-verify:
+    name: Unstuff PR Simulator Verify
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    triggering:
+      events:
+        - pull_request
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: false
+      cancel_previous_builds: true
+    environment:
+      xcode: latest
+    scripts:
+      - name: Generate Xcode project and run tests
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+          swift test --package-path Packages/UnstuffCore
+          xcodebuild build \
+            -project Unstuff.xcodeproj \
+            -scheme Unstuff \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

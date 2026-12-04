@@ -1,0 +1,226 @@
+import SwiftUI
+import UIKit
+import UnstuffCore
+
+struct ReceiptView: View {
+    let profile: UserProfile
+    let items: [DeclutteredItem]
+    let skips: [SkipEvent]
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var renderedShareImage: UIImage?
+
+    private var summary: ReceiptSummary {
+        ReceiptLedger.summarize(
+            items: items.map { ReceiptEntryInput(quantity: $0.quantity, category: $0.category, fate: $0.fate, lootCents: $0.lootCents) },
+            skips: skips.map { SkipTaxInput(amountCents: $0.amountCents, dayNumber: $0.dayNumber) }
+        )
+    }
+
+    private var dayNumber: Int {
+        ChallengeRules.dayNumber(startDate: profile.startDate)
+    }
+
+    private var clearedDaySet: Set<Int> {
+        var set = Set<Int>()
+        let grouped = Dictionary(grouping: items, by: \.dayNumber)
+        for (day, dayItems) in grouped {
+            let count = dayItems.reduce(0) { $0 + $1.quantity }
+            let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
+            if count >= q { set.insert(day) }
+        }
+        for s in skips { set.insert(s.dayNumber) }
+        return set
+    }
+
+    private var streakCount: Int {
+        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+    }
+
+    private var currentShell: KipShellStage {
+        KipStateEngine.shellStage(forCompletedDays: clearedDaySet.count)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        // Stark Thermal Clutter Receipt Paper
+                        VStack(spacing: 12) {
+                            Text("UNSTUFF · CLUTTER RECEIPT")
+                                .font(.system(.headline, design: .monospaced, weight: .bold))
+                                .tracking(1.5)
+                            Text("THE RECEIPT NEVER LIES")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+
+                            dashedRule
+
+                            receiptRow("ITEMS DISSOLVED", "\(summary.totalItemsDissolved)")
+                            receiptRow("DAYS CLEARED", "\(clearedDaySet.count)")
+                            receiptRow("CURRENT STREAK", "\(streakCount)D")
+                            receiptRow("KIP SHELL", currentShell.title.uppercased())
+
+                            dashedRule
+
+                            ForEach(ItemFate.allCases) { fate in
+                                let count = summary.fateCounts[fate, default: 0]
+                                if count > 0 {
+                                    receiptRow(fate.displayName.uppercased(), "\(count)")
+                                }
+                            }
+
+                            dashedRule
+
+                            receiptRow("LOOT EARNED (SOLD)", ReceiptSummary.formatCurrency(cents: summary.totalLootCents), valueColor: UnstuffTheme.sage)
+                            receiptRow("CLUTTER TAX (\(summary.skipCount) SKIPS)", ReceiptSummary.formatCurrency(cents: summary.totalSkipTaxCents), valueColor: summary.totalSkipTaxCents > 0 ? UnstuffTheme.coral : nil)
+
+                            dashedRule
+
+                            HStack {
+                                Text("NET BALANCE")
+                                    .font(.system(.subheadline, design: .monospaced, weight: .black))
+                                Spacer()
+                                Text(ReceiptSummary.formatCurrency(cents: summary.netFinancialDeltaCents))
+                                    .font(.system(.title3, design: .monospaced, weight: .black))
+                                    .foregroundStyle(summary.netFinancialDeltaCents >= 0 ? UnstuffTheme.sage : UnstuffTheme.coral)
+                            }
+                        }
+                        .padding(22)
+                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                        .background(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(UnstuffTheme.receiptPaper(for: colorScheme))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(UnstuffTheme.cardBorder(for: colorScheme), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                        )
+
+                        // Share to TikTok / IG Story
+                        if let img = renderedShareImage {
+                            ShareLink(
+                                item: Image(uiImage: img),
+                                preview: SharePreview("My Unstuff Clutter Receipt", image: Image(uiImage: img))
+                            ) {
+                                Label("Share 9:16 Receipt to Story / TikTok", systemImage: "square.and.arrow.up")
+                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 15)
+                                    .foregroundStyle(.white)
+                            }
+                            .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                        }
+
+                        // Skip Tax Audit Log (if any skips paid)
+                        if !skips.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("CLUTTER TAX LOG")
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                ForEach(skips) { skip in
+                                    SolidContentCard(cornerRadius: 16, padding: 14) {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("Day \(skip.dayNumber) · \(skip.reason)")
+                                                    .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                                                Text(skip.createdAt, style: .date)
+                                                    .font(.caption)
+                                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                            }
+                                            Spacer()
+                                            Text("-\(ReceiptSummary.formatCurrency(cents: skip.amountCents))")
+                                                .font(.system(.subheadline, design: .monospaced, weight: .bold))
+                                                .foregroundStyle(UnstuffTheme.coral)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Recent dissolved archive
+                        if !items.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("RECENTLY UNSTUFFED")
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+
+                                ForEach(items.prefix(20)) { item in
+                                    SolidContentCard(cornerRadius: 16, padding: 12) {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: item.category.symbolName)
+                                                .foregroundStyle(UnstuffTheme.coral)
+                                                .frame(width: 28)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("Day \(item.dayNumber) · \(item.category.displayName) ×\(item.quantity)")
+                                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                                if !item.caption.isEmpty {
+                                                    Text(item.caption)
+                                                        .font(.caption)
+                                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                            Spacer()
+                                            Text(item.fate.displayName)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(18)
+                }
+            }
+            .navigationTitle("Clutter Receipt")
+            .onAppear {
+                renderShareCard()
+            }
+            .onChange(of: items.count) { _, _ in
+                renderShareCard()
+            }
+            .onChange(of: skips.count) { _, _ in
+                renderShareCard()
+            }
+        }
+    }
+
+    private var dashedRule: some View {
+        Rectangle()
+            .fill(Color.clear)
+            .frame(height: 1)
+            .overlay(
+                Rectangle()
+                    .stroke(UnstuffTheme.cardBorder(for: colorScheme), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            )
+    }
+
+    private func receiptRow(_ left: String, _ right: String, valueColor: Color? = nil) -> some View {
+        HStack {
+            Text(left)
+                .font(.system(.footnote, design: .monospaced))
+            Spacer()
+            Text(right)
+                .font(.system(.footnote, design: .monospaced, weight: .bold))
+                .foregroundStyle(valueColor ?? UnstuffTheme.ink(for: colorScheme))
+        }
+    }
+
+    private func renderShareCard() {
+        let card = ReceiptShareCard(
+            dayNumber: dayNumber,
+            streakCount: streakCount,
+            shell: currentShell,
+            mood: skips.contains(where: { $0.dayKey == ChallengeRules.dayKey(for: Date()) }) ? .guilty : .zen,
+            summary: summary
+        )
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 3.0
+        renderedShareImage = renderer.uiImage
+    }
+}

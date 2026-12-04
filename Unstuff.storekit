@@ -1,0 +1,147 @@
+{
+  "identifier" : "A1B2C3D4-UNSTUFF-STOREKIT-2026",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "29.99",
+      "familyShareable" : true,
+      "internalID" : "UNSTUFF_LIFETIME_01",
+      "localizations" : [
+        {
+          "description" : "Unlock every Kip shell, unlimited seasons, App Lock, and Receipt insights forever.",
+          "displayName" : "Unstuff Pro Lifetime",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.kevin.unstuff.pro.lifetime",
+      "referenceName" : "Unstuff Pro Lifetime",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "UNSTUFF_SKIP_T1",
+      "localizations" : [
+        {
+          "description" : "Skip today's declutter quota and save your streak. Stamped on your Clutter Receipt.",
+          "displayName" : "Clutter Tax — Light ($1.99)",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.kevin.unstuff.skip.tier1",
+      "referenceName" : "Skip Pass Tier 1",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "UNSTUFF_SKIP_T2",
+      "localizations" : [
+        {
+          "description" : "Skip today's declutter quota and save your streak. Stamped on your Clutter Receipt.",
+          "displayName" : "Clutter Tax — Standard ($4.99)",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.kevin.unstuff.skip.tier2",
+      "referenceName" : "Skip Pass Tier 2",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "UNSTUFF_SKIP_T3",
+      "localizations" : [
+        {
+          "description" : "High-stakes Clutter Tax to skip today's quota and save your streak.",
+          "displayName" : "Clutter Tax — High Stakes ($9.99)",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.kevin.unstuff.skip.tier3",
+      "referenceName" : "Skip Pass Tier 3",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "1",
+    "_developerTeamID" : "TEAMID",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "UNSTUFF_PRO_GROUP",
+      "localizations" : [
+
+      ],
+      "name" : "Unstuff Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "29.99",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "UNSTUFF_PRO_ANNUAL",
+          "introductoryOffer" : {
+            "internalID" : "UNSTUFF_TRIAL_7D",
+            "numberOfPeriods" : 1,
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P1W"
+          },
+          "localizations" : [
+            {
+              "description" : "Unlimited 30-day seasons, all 5 Kip shells, full Clutter Receipt stats, and App Lock.",
+              "displayName" : "Unstuff Pro Annual",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.kevin.unstuff.pro.annual",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Unstuff Pro Annual",
+          "subscriptionGroupID" : "UNSTUFF_PRO_GROUP",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "4.99",
+          "familyShareable" : true,
+          "groupNumber" : 2,
+          "internalID" : "UNSTUFF_PRO_MONTHLY",
+          "localizations" : [
+            {
+              "description" : "Monthly access to Unstuff Pro.",
+              "displayName" : "Unstuff Pro Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.kevin.unstuff.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Unstuff Pro Monthly",
+          "subscriptionGroupID" : "UNSTUFF_PRO_GROUP",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

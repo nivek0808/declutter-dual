@@ -1,0 +1,19 @@
+# Xcode & XcodeGen
+*.xcodeproj/
+!*.xcodeproj/xcshareddata/xcschemes/*.xcscheme
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Secrets (never commit!)
+*.pem
+*.p12
+*.mobileprovision
+.env
+.codemagic-secrets/

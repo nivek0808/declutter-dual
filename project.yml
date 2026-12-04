@@ -1,0 +1,93 @@
+name: Unstuff
+options:
+  bundleIdPrefix: com.kevin
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.6"
+  createIntermediateGroups: true
+  defaultConfig: Release
+  fileTypes:
+    storekit:
+      buildPhase: none
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: "NO"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: "NO"
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+packages:
+  UnstuffCore:
+    path: Packages/UnstuffCore
+
+targets:
+  Unstuff:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+      - path: Unstuff.storekit
+    info:
+      path: App/Info.plist
+    entitlements:
+      path: App/Unstuff.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff
+        PRODUCT_NAME: Unstuff
+        INFOPLIST_KEY_CFBundleDisplayName: Unstuff
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: UnstuffCore
+      - target: UnstuffWidgets
+        embed: true
+        codeSign: true
+    scheme:
+      testTargets:
+        - UnstuffTests
+      storeKitConfiguration: Unstuff.storekit
+
+  UnstuffWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+    info:
+      path: Widgets/Info.plist
+    entitlements:
+      path: Widgets/UnstuffWidgets.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.widgets
+        PRODUCT_NAME: UnstuffWidgets
+        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Widgets
+        SKIP_INSTALL: "YES"
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+    dependencies:
+      - package: UnstuffCore
+
+  UnstuffTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Packages/UnstuffCore/Tests/UnstuffCoreTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Unstuff.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Unstuff"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: Unstuff
+      - package: UnstuffCore

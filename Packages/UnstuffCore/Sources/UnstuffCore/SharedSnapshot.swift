@@ -74,8 +74,8 @@ public struct SharedSnapshot: Codable, Sendable, Equatable {
         streakCount: 3,
         daysCompleted: 3,
         skippedToday: false,
-        mode: .classic30,
-        style: .clutterTax,
+        mode: .microZones,
+        style: .gentleStreak,
         isAppLockShielded: false,
         preferredSkipTier: .tier2
     )

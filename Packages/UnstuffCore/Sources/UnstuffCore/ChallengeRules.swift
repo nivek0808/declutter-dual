@@ -2,37 +2,43 @@ import Foundation
 
 public struct ChallengeRules: Sendable {
     public static let classic30TotalItems = 465
+    public static let dailyFiveTotalItems = 150
+    public static let microZonesTotalMissions = 30
     public static let freeDaysLimit = 7
     public static let maxBatchQuantity = 10
 
-    /// Returns today's item quota for the active challenge mode.
+    /// Returns today's item/mission quota for the active challenge mode.
     public static func quota(
         mode: ChallengeMode,
         dayNumber: Int,
-        dailyTidyGoal: Int = 3
+        dailyTidyGoal: Int = 5
     ) -> Int {
         let clampedDay = max(1, dayNumber)
         switch mode {
+        case .microZones:
+            return 1
+        case .dailyFive:
+            return min(max(dailyTidyGoal, 1), 10)
         case .classic30:
             return min(clampedDay, 30)
-        case .dailyTidy:
-            return min(max(dailyTidyGoal, 1), 10)
         }
     }
 
-    /// Cumulative expected items from Day 1 through `dayNumber` inclusive.
+    /// Cumulative expected items/missions from Day 1 through `dayNumber` inclusive.
     public static func cumulativeQuota(
         mode: ChallengeMode,
         throughDay dayNumber: Int,
-        dailyTidyGoal: Int = 3
+        dailyTidyGoal: Int = 5
     ) -> Int {
         let clamped = max(1, dayNumber)
         switch mode {
+        case .microZones:
+            return min(clamped, 30)
+        case .dailyFive:
+            return min(clamped, 30) * min(max(dailyTidyGoal, 1), 10)
         case .classic30:
             let capped = min(clamped, 30)
             return capped * (capped + 1) / 2
-        case .dailyTidy:
-            return clamped * min(max(dailyTidyGoal, 1), 10)
         }
     }
 
@@ -70,7 +76,7 @@ public struct ChallengeRules: Sendable {
         min(max(raw, 1), maxBatchQuantity)
     }
 
-    /// Computes consecutive active streak from sorted day completion/skip flags ending at `todayDayNumber`.
+    /// Computes consecutive active streak from completed/skipped days ending at `todayDayNumber`.
     public static func computeStreak(
         completedOrSkippedDays: Set<Int>,
         todayDayNumber: Int

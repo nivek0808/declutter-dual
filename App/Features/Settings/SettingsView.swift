@@ -16,6 +16,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
     @State private var screenTime = ScreenTimeBridge.shared
+    @State private var soundEngine = SoundEngine.shared
 
     @State private var showResetConfirm = false
     @State private var showAppPicker = false
@@ -76,6 +77,7 @@ struct SettingsView: View {
             .alert("Start a Fresh Season?", isPresented: $showResetConfirm) {
                 Button("Reset to Day 1", role: .destructive) {
                     profile.startDate = Date()
+                    profile.missionSwapOffset = 0
                     try? modelContext.save()
                     onStateMutated()
                 }
@@ -115,7 +117,8 @@ struct SettingsView: View {
                                     shell: stage,
                                     mood: isUnlocked ? .zen : .suspicious,
                                     size: 112,
-                                    interactive: false
+                                    interactive: isUnlocked,
+                                    onTap: { HapticsAndAudio.shared.playKipBoop() }
                                 )
                                 .opacity(isUnlocked ? 1.0 : 0.42)
                                 .saturation(isUnlocked ? 1.0 : 0.25)
@@ -171,6 +174,7 @@ struct SettingsView: View {
                 if screenTime.isEntitlementEnabled {
                     if !screenTime.isAuthorized {
                         Button {
+                            HapticsAndAudio.shared.playTap()
                             Task { await screenTime.requestAuthorization() }
                         } label: {
                             Label("Connect Screen Time", systemImage: "checkmark.shield.fill")
@@ -235,53 +239,72 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Challenge & Accountability Rules
+    // MARK: - 3-Tier Challenge Method, Sound & Accountability Rules
 
     private var rulesSection: some View {
         SolidContentCard(cornerRadius: 22, padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("CHALLENGE SETTINGS")
+                Text("METHOD & SOUND")
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
 
-                Picker("Challenge Mode", selection: Binding(
-                    get: { profile.challengeMode },
-                    set: {
-                        profile.challengeMode = $0
-                        try? modelContext.save()
-                        onStateMutated()
-                    }
-                )) {
+                VStack(spacing: 8) {
                     ForEach(ChallengeMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                if profile.challengeMode == .dailyTidy {
-                    Stepper(
-                        "Daily Tidy Goal: \(profile.dailyTidyGoal) items",
-                        value: Binding(
-                            get: { profile.dailyTidyGoal },
-                            set: {
-                                profile.dailyTidyGoal = $0
-                                try? modelContext.save()
-                                onStateMutated()
+                        let active = profile.challengeMode == mode
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            profile.challengeMode = mode
+                            try? modelContext.save()
+                            onStateMutated()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: mode.symbolName)
+                                    .foregroundStyle(active ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
+                                    .frame(width: 22)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(mode.title)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    Text(mode.badgeText)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                }
+                                Spacer()
+                                Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(active ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme).opacity(0.35))
                             }
-                        ),
-                        in: 1...5
-                    )
-                    .font(.subheadline.weight(.medium))
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(active ? UnstuffTheme.coral.opacity(0.10) : UnstuffTheme.canvas(for: colorScheme))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 Divider()
 
+                Toggle("Sound Effects (Kip Chirps & Chimes)", isOn: $soundEngine.isEnabled)
+                    .tint(UnstuffTheme.coral)
+                    .onChange(of: soundEngine.isEnabled) { _, on in
+                        if on {
+                            HapticsAndAudio.shared.playKipBoop()
+                        }
+                    }
+
+                Divider()
+
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Default Clutter Tax Tier")
+                    Text("Optional Skip Clutter Tax Tier")
                         .font(.subheadline.weight(.semibold))
+                    Text("Only charged if you choose to skip a day to preserve your streak.")
+                        .font(.caption)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     Picker("Skip Tier", selection: Binding(
                         get: { profile.preferredSkipTier },
                         set: {
+                            HapticsAndAudio.shared.playTap()
                             profile.preferredSkipTier = $0
                             try? modelContext.save()
                             onStateMutated()
@@ -314,6 +337,7 @@ struct SettingsView: View {
                 .tint(UnstuffTheme.coral)
 
                 Button("Start New Season (Reset Day Counter)") {
+                    HapticsAndAudio.shared.playTap()
                     showResetConfirm = true
                 }
                 .font(.footnote.weight(.semibold))
@@ -338,6 +362,7 @@ struct SettingsView: View {
                     Spacer()
                     if !store.isPro {
                         Button("Upgrade") {
+                            HapticsAndAudio.shared.playTap()
                             showPaywall = true
                         }
                         .font(.footnote.weight(.bold))

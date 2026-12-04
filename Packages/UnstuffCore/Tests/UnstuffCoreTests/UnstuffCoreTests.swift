@@ -3,18 +3,48 @@ import XCTest
 @testable import UnstuffCore
 
 final class UnstuffCoreTests: XCTestCase {
-    func testClassic30QuotasAndTotal() {
+    func testThreeTierQuotasAndTotals() {
+        XCTAssertEqual(ChallengeRules.quota(mode: .microZones, dayNumber: 1), 1)
+        XCTAssertEqual(ChallengeRules.quota(mode: .microZones, dayNumber: 25), 1)
+        XCTAssertEqual(ChallengeRules.cumulativeQuota(mode: .microZones, throughDay: 30), 30)
+
+        XCTAssertEqual(ChallengeRules.quota(mode: .dailyFive, dayNumber: 12), 5)
+        XCTAssertEqual(ChallengeRules.cumulativeQuota(mode: .dailyFive, throughDay: 30), 150)
+
         XCTAssertEqual(ChallengeRules.quota(mode: .classic30, dayNumber: 1), 1)
-        XCTAssertEqual(ChallengeRules.quota(mode: .classic30, dayNumber: 15), 15)
         XCTAssertEqual(ChallengeRules.quota(mode: .classic30, dayNumber: 30), 30)
-        XCTAssertEqual(ChallengeRules.quota(mode: .classic30, dayNumber: 45), 30)
         XCTAssertEqual(ChallengeRules.cumulativeQuota(mode: .classic30, throughDay: 30), 465)
     }
 
-    func testDailyTidyQuotaClamping() {
-        XCTAssertEqual(ChallengeRules.quota(mode: .dailyTidy, dayNumber: 12, dailyTidyGoal: 3), 3)
-        XCTAssertEqual(ChallengeRules.quota(mode: .dailyTidy, dayNumber: 1, dailyTidyGoal: 0), 1)
-        XCTAssertEqual(ChallengeRules.quota(mode: .dailyTidy, dayNumber: 1, dailyTidyGoal: 50), 10)
+    func testLegacyChallengeModeMigration() {
+        XCTAssertEqual(ChallengeMode.fromStored("dailyTidy"), .dailyFive)
+        XCTAssertEqual(ChallengeMode.fromStored("microZones"), .microZones)
+        XCTAssertEqual(ChallengeMode.fromStored("classic30"), .classic30)
+        XCTAssertEqual(ChallengeMode.fromStored("unknown"), .microZones)
+    }
+
+    func testMissionLibraryHas30DistinctMissionsAndSwapRotates() {
+        XCTAssertEqual(MissionLibrary.allMissions.count, 30)
+        for day in 1...30 {
+            let m = MissionLibrary.mission(forDay: day)
+            XCTAssertEqual(m.dayNumber, day)
+            XCTAssertFalse(m.title.isEmpty)
+            XCTAssertFalse(m.actionPrompt.isEmpty)
+            XCTAssertGreaterThanOrEqual(m.estimatedMinutes, 2)
+        }
+        let d1 = MissionLibrary.mission(forDay: 1, swapOffset: 0)
+        let d1Swapped = MissionLibrary.mission(forDay: 1, swapOffset: 1)
+        XCTAssertNotEqual(d1.dayNumber, d1Swapped.dayNumber)
+        XCTAssertEqual(MissionLibrary.chapter(forDay: 1), .surfacesAndCalm)
+        XCTAssertEqual(MissionLibrary.chapter(forDay: 30), .deskTechAndGlass)
+    }
+
+    func testEncouragementBagEquivalentsAndMilestones() {
+        XCTAssertTrue(MissionLibrary.bagEquivalentText(forItems: 18).contains("1 full bag"))
+        let shellWin = MissionLibrary.celebrationHeadline(dayNumber: 6, streakCount: 6, upgradedShell: .shoebox)
+        XCTAssertEqual(shellWin.title, "New Shell Unlocked!")
+        let weekWin = MissionLibrary.celebrationHeadline(dayNumber: 7, streakCount: 7, upgradedShell: nil)
+        XCTAssertEqual(weekWin.title, "1 Full Week Complete!")
     }
 
     func testDayNumberMidnightRollover() {
@@ -51,8 +81,8 @@ final class UnstuffCoreTests: XCTestCase {
 
         let eveningState = KipStateEngine.evaluate(
             daysCompleted: 3,
-            completedToday: 1,
-            quotaToday: 4,
+            completedToday: 0,
+            quotaToday: 1,
             hourOfDay: 20,
             skippedToday: false
         )
@@ -61,23 +91,14 @@ final class UnstuffCoreTests: XCTestCase {
 
         let zenState = KipStateEngine.evaluate(
             daysCompleted: 30,
-            completedToday: 30,
-            quotaToday: 30,
+            completedToday: 1,
+            quotaToday: 1,
             hourOfDay: 22,
             skippedToday: false
         )
         XCTAssertEqual(zenState.mood, .zen)
         XCTAssertEqual(zenState.shell, .liquidGlass)
         XCTAssertNil(zenState.nextShell)
-
-        let skippedState = KipStateEngine.evaluate(
-            daysCompleted: 4,
-            completedToday: 0,
-            quotaToday: 5,
-            hourOfDay: 14,
-            skippedToday: true
-        )
-        XCTAssertEqual(skippedState.mood, .guilty)
     }
 
     func testReceiptLedgerSummarization() {

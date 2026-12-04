@@ -1,43 +1,87 @@
 import Foundation
 
 public enum ChallengeMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case microZones
+    case dailyFive
     case classic30
-    case dailyTidy
 
     public var id: String { rawValue }
 
+    /// Handles seamless migration from older stored values (e.g. "dailyTidy").
+    public static func fromStored(_ raw: String) -> ChallengeMode {
+        if raw == "dailyTidy" { return .dailyFive }
+        return ChallengeMode(rawValue: raw) ?? .microZones
+    }
+
     public var title: String {
         switch self {
+        case .microZones: "5-Min Micro-Zones"
+        case .dailyFive: "Daily 5 · One Pile"
         case .classic30: "Classic 30"
-        case .dailyTidy: "Daily Tidy"
+        }
+    }
+
+    public var badgeText: String {
+        switch self {
+        case .microZones: "GENTLE · RECOMMENDED"
+        case .dailyFive: "STEADY · 150 ITEMS"
+        case .classic30: "HARDCORE · 465 ITEMS"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .classic30: "Day 1 = 1 item … Day 30 = 30 items (465 total)"
-        case .dailyTidy: "Steady daily quota (1–5 items/day)"
+        case .microZones: "1 guided 2–5 min spot each day. Snap 1 quick proof photo and you're done."
+        case .dailyFive: "Clear 5 items (or 1 quick pile) a day for 30 days. Big progress, zero burnout."
+        case .classic30: "The viral game: Day 1 = 1 item … Day 30 = 30 items (465 total)."
+        }
+    }
+
+    public var methodAttribution: String {
+        switch self {
+        case .microZones: "5-Minute No-Mess Zone Method"
+        case .dailyFive: "Daily 5 / One-Pile Method"
+        case .classic30: "30-Day Minimalism Game"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .microZones: "sparkles"
+        case .dailyFive: "square.stack.3d.up.fill"
+        case .classic30: "flame.fill"
         }
     }
 }
 
 public enum AccountabilityStyle: String, Codable, CaseIterable, Sendable, Identifiable {
-    case clutterTax
+    case gentleStreak
     case appLock
+    case clutterTax
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .clutterTax: "Clutter Tax"
+        case .gentleStreak: "Gentle Streak"
         case .appLock: "App Lock"
+        case .clutterTax: "Clutter Tax"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .clutterTax: "Skip today? Pay your Clutter Tax or break your streak."
-        case .appLock: "Lock distracting apps every morning until you declutter — or pay to skip."
+        case .gentleStreak: "Just Kip, your 30-day path, and warm daily celebrations — zero pressure."
+        case .appLock: "Pause distracting apps each morning until today's quick tidy is done."
+        case .clutterTax: "Optional self-stakes: only if you choose to skip a day, log a small receipt tax to keep your streak."
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .gentleStreak: "leaf.fill"
+        case .appLock: "lock.shield.fill"
+        case .clutterTax: "receipt.fill"
         }
     }
 }

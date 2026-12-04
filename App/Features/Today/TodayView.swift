@@ -20,12 +20,32 @@ struct TodayView: View {
     @State private var justDissolved = false
     @State private var customTapQuip: String?
     @State private var tapSeed = 0
+    @State private var celebrationEvent: CelebrationPayload?
+
+    private struct CelebrationPayload: Identifiable {
+        let id = UUID()
+        let dayNumber: Int
+        let streakCount: Int
+        let totalItems: Int
+        let currentShell: KipShellStage
+        let upgradedShell: KipShellStage?
+        let nextShell: KipShellStage?
+        let daysUntilNextShell: Int?
+    }
 
     private var now: Date { Date() }
     private var dayNumber: Int { ChallengeRules.dayNumber(startDate: profile.startDate, now: now) }
     private var todayKey: String { ChallengeRules.dayKey(for: now) }
     private var quotaToday: Int {
         ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNumber, dailyTidyGoal: profile.dailyTidyGoal)
+    }
+
+    private var todaysMission: DailyMission {
+        MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
+    }
+
+    private var itemsByDay: [Int: [DeclutteredItem]] {
+        Dictionary(grouping: items, by: \.dayNumber)
     }
 
     private var todayItems: [DeclutteredItem] {
@@ -40,14 +60,21 @@ struct TodayView: View {
         max(0, quotaToday - completedToday)
     }
 
+    private var totalItemsCleared: Int {
+        items.reduce(0) { $0 + $1.quantity }
+    }
+
     private var skippedToday: Bool {
         skips.contains { $0.dayKey == todayKey }
     }
 
+    private var skippedDaySet: Set<Int> {
+        Set(skips.map(\.dayNumber))
+    }
+
     private var clearedDaySet: Set<Int> {
         var set = Set<Int>()
-        let grouped = Dictionary(grouping: items, by: \.dayNumber)
-        for (day, dayItems) in grouped {
+        for (day, dayItems) in itemsByDay {
             let count = dayItems.reduce(0) { $0 + $1.quantity }
             let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
             if count >= q { set.insert(day) }
@@ -83,17 +110,24 @@ struct TodayView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        headerStatsRow
+                        momentumHeaderRow
                         kipHeroStage
-                        progressCard
-                        todayGallerySection
+                        todaysMissionCard
+                        JourneyPathView(
+                            currentDay: dayNumber,
+                            mode: profile.challengeMode,
+                            clearedDays: clearedDaySet,
+                            skippedDays: skippedDaySet,
+                            itemsByDay: itemsByDay,
+                            currentShell: kipState.shell,
+                            onStartToday: { triggerPrimaryAction() }
+                        )
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-                    .padding(.bottom, 118)
+                    .padding(.bottom, 120)
                 }
 
-                // Floating Liquid Glass primary action bar (HIG functional layer)
                 floatingActionBar
                     .padding(.horizontal, 20)
                     .padding(.bottom, 16)
@@ -118,6 +152,7 @@ struct TodayView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     if !store.isPro {
                         Button {
+                            HapticsAndAudio.shared.playTap()
                             showPaywall = true
                         } label: {
                             Label("Pro", systemImage: "sparkles")
@@ -127,7 +162,12 @@ struct TodayView: View {
                 }
             }
             .sheet(isPresented: $showCaptureSheet) {
-                CaptureFlowView(dayNumber: dayNumber, remainingToday: max(1, remainingToday)) { qty, cat, fate, loot, caption, isDigital, thumb in
+                CaptureFlowView(
+                    dayNumber: dayNumber,
+                    mode: profile.challengeMode,
+                    remainingToday: max(1, remainingToday),
+                    mission: profile.challengeMode == .microZones ? todaysMission : nil
+                ) { qty, cat, fate, loot, caption, isDigital, thumb in
                     insertItem(
                         quantity: qty,
                         category: cat,
@@ -152,19 +192,30 @@ struct TodayView: View {
                     }
                 )
             }
+            .sheet(item: $celebrationEvent) { event in
+                DayCelebrationSheet(
+                    dayNumber: event.dayNumber,
+                    streakCount: event.streakCount,
+                    totalItemsCleared: event.totalItems,
+                    currentShell: event.currentShell,
+                    upgradedShell: event.upgradedShell,
+                    nextShell: event.nextShell,
+                    daysUntilNextShell: event.daysUntilNextShell
+                )
+            }
         }
     }
 
-    // MARK: - Subviews
+    // MARK: - Top Momentum Header
 
-    private var headerStatsRow: some View {
+    private var momentumHeaderRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("DAY \(dayNumber) · \(profile.challengeMode.title.uppercased())")
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(UnstuffTheme.coral)
-                Text(kipState.shell.title)
-                    .font(.system(.title3, design: .rounded, weight: .bold))
+                Text(MissionLibrary.bagEquivalentText(forItems: totalItemsCleared))
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
             }
             Spacer()
@@ -180,13 +231,15 @@ struct TodayView: View {
         }
     }
 
+    // MARK: - Kip 2.0 Hero Stage + Comic Speech Bubble
+
     private var kipHeroStage: some View {
         SolidContentCard(cornerRadius: 28, padding: 18) {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 KipMascotView(
                     shell: kipState.shell,
                     mood: kipState.mood,
-                    size: 184,
+                    size: 196,
                     celebrationPulse: celebrationPulse,
                     onTap: {
                         HapticsAndAudio.shared.playKipBoop()
@@ -195,210 +248,177 @@ struct TodayView: View {
                     }
                 )
 
-                Text(customTapQuip ?? kipState.quip)
-                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 10)
-                    .animation(.easeInOut(duration: 0.2), value: customTapQuip)
+                KipSpeechBubble(text: customTapQuip ?? kipState.quip)
 
                 if let next = kipState.nextShell, let daysLeft = kipState.daysUntilNextShell {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles")
                             .font(.caption2)
                             .foregroundStyle(UnstuffTheme.coral)
-                        Text("\(daysLeft) \(daysLeft == 1 ? "day" : "days") until \(next.title)")
+                        Text("\(daysLeft) \(daysLeft == 1 ? "day" : "days") until Kip's \(next.title)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(UnstuffTheme.canvas(for: colorScheme), in: Capsule())
+                    .padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    private var progressCard: some View {
+    // MARK: - Today's Guided Mission & Progress Card
+
+    private var todaysMissionCard: some View {
         let ratio = min(1.0, Double(completedToday) / Double(max(1, quotaToday)))
         return SolidContentCard(cornerRadius: 24, padding: 18) {
-            HStack(spacing: 16) {
-                ZStack {
-                    Circle()
-                        .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 10)
-                    Circle()
-                        .trim(from: 0, to: ratio)
-                        .stroke(
-                            remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral,
-                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: ratio)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
+                    ZStack {
+                        Circle()
+                            .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 9)
+                        Circle()
+                            .trim(from: 0, to: ratio)
+                            .stroke(
+                                remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral,
+                                style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: ratio)
 
-                    VStack(spacing: 0) {
-                        Text("\(completedToday)")
-                            .font(.system(.title2, design: .rounded, weight: .heavy))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text("of \(quotaToday)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    }
-                }
-                .frame(width: 78, height: 78)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    if skippedToday {
-                        Text("Skipped via Clutter Tax")
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .foregroundStyle(UnstuffTheme.coral)
-                        Text("Your streak is safe today. Receipt updated.")
-                            .font(.footnote)
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    } else if remainingToday == 0 {
-                        Text("Today's Quota Cleared!")
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .foregroundStyle(UnstuffTheme.sage)
-                        Text("You can keep dissolving bonus items anytime.")
-                            .font(.footnote)
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    } else {
-                        Text("\(remainingToday) \(remainingToday == 1 ? "item" : "items") to go")
-                            .font(.system(.headline, design: .rounded, weight: .bold))
-                            .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                        Text("Snap physical clutter or clear digital photos & apps.")
-                            .font(.footnote)
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    }
-                }
-                Spacer()
-            }
-        }
-    }
-
-    private var todayGallerySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("LET GO TODAY")
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                Spacer()
-                let totalLoot = todayItems.reduce(0) { $0 + $1.lootCents }
-                if totalLoot > 0 {
-                    Text("Loot: \(ReceiptSummary.formatCurrency(cents: totalLoot))")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(UnstuffTheme.sage)
-                }
-            }
-
-            if todayItems.isEmpty {
-                SolidContentCard(cornerRadius: 20, padding: 18) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "camera.viewfinder")
-                            .font(.title2)
-                            .foregroundStyle(UnstuffTheme.coral)
-                        Text("Nothing dissolved yet today. Tap Unstuff below to snap your first item.")
-                            .font(.footnote)
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else {
-                ForEach(todayItems) { item in
-                    SolidContentCard(cornerRadius: 18, padding: 12) {
-                        HStack(spacing: 12) {
-                            if let data = item.thumbnailData, let uiImage = UIImage(data: data) {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 54, height: 54)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            } else {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(UnstuffTheme.coralSoft)
-                                        .frame(width: 54, height: 54)
-                                    Image(systemName: item.category.symbolName)
-                                        .foregroundStyle(UnstuffTheme.coral)
-                                }
-                            }
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(item.category.displayName)
-                                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                                    if item.quantity > 1 {
-                                        Text("×\(item.quantity)")
-                                            .font(.caption2.weight(.heavy))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(UnstuffTheme.coral.opacity(0.15), in: Capsule())
-                                            .foregroundStyle(UnstuffTheme.coral)
-                                    }
-                                }
-                                Text(item.caption.isEmpty ? item.fate.displayName : item.caption)
-                                    .font(.caption)
+                        if remainingToday == 0 {
+                            Image(systemName: "checkmark")
+                                .font(.title3.weight(.black))
+                                .foregroundStyle(UnstuffTheme.sage)
+                        } else if profile.challengeMode == .microZones {
+                            Image(systemName: todaysMission.symbolName)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(UnstuffTheme.coral)
+                        } else {
+                            VStack(spacing: 0) {
+                                Text("\(completedToday)")
+                                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                                Text("of \(quotaToday)")
+                                    .font(.caption2.weight(.bold))
                                     .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(item.fate.displayName)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                                if item.lootCents > 0 {
-                                    Text("+\(ReceiptSummary.formatCurrency(cents: item.lootCents))")
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(UnstuffTheme.sage)
-                                }
                             }
                         }
                     }
+                    .frame(width: 68, height: 68)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        if skippedToday {
+                            Text("Day \(dayNumber) Skipped (Streak Safe)")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.coral)
+                            Text("Stamped on your Clutter Receipt. Zero shame — fresh mission tomorrow!")
+                                .font(.footnote)
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        } else if remainingToday == 0 {
+                            Text("Today's Goal Cleared!")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.sage)
+                            Text("Kip is thrilled. Log bonus items anytime or admire your 30-day path below.")
+                                .font(.footnote)
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        } else if profile.challengeMode == .microZones {
+                            HStack(spacing: 6) {
+                                Text("TODAY'S ~\(todaysMission.estimatedMinutes) MIN MISSION")
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(UnstuffTheme.coral)
+                                Spacer()
+                                Button {
+                                    HapticsAndAudio.shared.playTap()
+                                    profile.missionSwapOffset += 1
+                                    try? modelContext.save()
+                                } label: {
+                                    Label("Swap", systemImage: "arrow.triangle.2.circlepath")
+                                        .font(.caption2.weight(.bold))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(UnstuffTheme.canvas(for: colorScheme), in: Capsule())
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Text(todaysMission.title)
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            Text(todaysMission.actionPrompt)
+                                .font(.footnote)
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("\(remainingToday) \(remainingToday == 1 ? "item" : "items") left today")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            Text(profile.challengeMode == .dailyFive
+                                 ? "Snap one pile of 5 (single photo!) or clear items one at a time."
+                                 : "Classic 30 Hardcore: snap items or clear piles until Day \(dayNumber) hits \(quotaToday).")
+                                .font(.footnote)
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }
     }
+
+    // MARK: - Floating Liquid Glass Action Bar
 
     private var floatingActionBar: some View {
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
                 Button {
-                    HapticsAndAudio.shared.playTap()
-                    if isProLockedDay {
-                        showPaywall = true
-                    } else {
-                        showCaptureSheet = true
-                    }
+                    triggerPrimaryAction()
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: isProLockedDay ? "lock.fill" : "camera.fill")
+                        Image(systemName: isProLockedDay ? "lock.fill" : (remainingToday == 0 ? "plus.circle.fill" : "camera.fill"))
                             .font(.headline)
-                        Text(isProLockedDay ? "Unlock Day \(dayNumber) (Pro)" : "Unstuff Item")
+                        Text(primaryCTATitle)
                             .font(.system(.headline, design: .rounded, weight: .bold))
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .foregroundStyle(.white)
                 }
-                .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                .glassEffect(.regular.tint(remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral).interactive(), in: Capsule())
 
                 if remainingToday > 0 && !skippedToday {
                     Button {
                         HapticsAndAudio.shared.playTap()
                         showSkipSheet = true
                     } label: {
-                        Image(systemName: "dollarsign.arrow.circlepath")
-                            .font(.headline.weight(.bold))
+                        Image(systemName: "forward.end.fill")
+                            .font(.subheadline.weight(.bold))
                             .frame(width: 54, height: 54)
                             .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                     }
                     .glassEffect(.regular.interactive(), in: Circle())
-                    .accessibilityLabel("Pay Clutter Tax to Skip Today")
+                    .accessibilityLabel("Need to skip today?")
                 }
             }
+        }
+    }
+
+    private var primaryCTATitle: String {
+        if isProLockedDay {
+            return "Unlock Day \(dayNumber) (Pro)"
+        }
+        if remainingToday == 0 {
+            return "Log Bonus Win"
+        }
+        return profile.challengeMode == .microZones ? "Done! Snap Proof" : "Unstuff Item"
+    }
+
+    private func triggerPrimaryAction() {
+        HapticsAndAudio.shared.playTap()
+        if isProLockedDay {
+            showPaywall = true
+        } else {
+            showCaptureSheet = true
         }
     }
 
@@ -413,6 +433,9 @@ struct TodayView: View {
         isDigital: Bool,
         thumbnailData: Data?
     ) {
+        let wasClearedBefore = completedToday >= quotaToday
+        let shellBefore = KipStateEngine.shellStage(forCompletedDays: clearedDaySet.count)
+
         let item = DeclutteredItem(
             createdAt: Date(),
             dayNumber: dayNumber,
@@ -433,6 +456,29 @@ struct TodayView: View {
         celebrationPulse += 1
         onStateMutated()
 
+        let newCompletedToday = completedToday + quantity
+        if !wasClearedBefore && newCompletedToday >= quotaToday {
+            let newClearedCount = clearedDaySet.contains(dayNumber) ? clearedDaySet.count : (clearedDaySet.count + 1)
+            let shellAfter = KipStateEngine.shellStage(forCompletedDays: newClearedCount)
+            let upgraded = shellAfter > shellBefore ? shellAfter : nil
+            let nextInfo = KipStateEngine.nextShellInfo(forCompletedDays: newClearedCount)
+            let updatedClearedSet = clearedDaySet.union([dayNumber])
+            let newStreak = ChallengeRules.computeStreak(completedOrSkippedDays: updatedClearedSet, todayDayNumber: dayNumber)
+
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(320))
+                celebrationEvent = CelebrationPayload(
+                    dayNumber: dayNumber,
+                    streakCount: newStreak,
+                    totalItems: totalItemsCleared + quantity,
+                    currentShell: shellAfter,
+                    upgradedShell: upgraded,
+                    nextShell: nextInfo?.0,
+                    daysUntilNextShell: nextInfo?.1
+                )
+            }
+        }
+
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(4))
             justDissolved = false
@@ -451,6 +497,7 @@ struct TodayView: View {
         modelContext.insert(event)
         try? modelContext.save()
         customTapQuip = nil
+        HapticsAndAudio.shared.playGuiltySigh()
         onStateMutated()
     }
 

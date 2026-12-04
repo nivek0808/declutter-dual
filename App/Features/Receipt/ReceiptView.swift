@@ -180,6 +180,7 @@ struct ReceiptView: View {
             .navigationTitle("Clutter Receipt")
             .onAppear {
                 renderShareCard()
+                HapticsAndAudio.shared.playReceiptPrint()
             }
             .onChange(of: items.count) { _, _ in
                 renderShareCard()

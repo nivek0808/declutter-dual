@@ -1,4 +1,3 @@
-import AudioToolbox
 import CoreHaptics
 import Foundation
 import UIKit
@@ -30,24 +29,38 @@ final class HapticsAndAudio {
     }
 
     func playTap() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        SoundEngine.shared.play(.softTap)
     }
 
     func playKipBoop() {
-        let generator = UIImpactFeedbackGenerator(style: .soft)
-        generator.impactOccurred(intensity: 0.85)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.9)
+        SoundEngine.shared.play(.kipChirp)
     }
 
     func playSuccessChime() {
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        AudioServicesPlaySystemSound(1407)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        SoundEngine.shared.play(.missionComplete)
     }
 
-    /// Signature tactile rising sparkle -> crisp pop feedback paired with the Metal dissolve shader.
+    func playMilestoneFanfare(shellUpgraded: Bool) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        SoundEngine.shared.play(shellUpgraded ? .shellUpgrade : .milestoneFanfare)
+    }
+
+    func playReceiptPrint() {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.6)
+        SoundEngine.shared.play(.receiptPrint)
+    }
+
+    func playGuiltySigh() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        SoundEngine.shared.play(.guiltySigh)
+    }
+
+    /// Signature tactile rising sparkle -> crisp pop feedback paired with the 120Hz particle dissolve.
     func playDissolveBurst() {
-        AudioServicesPlaySystemSound(1306)
+        SoundEngine.shared.play(.dissolveSparkle)
 
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -62,11 +75,10 @@ final class HapticsAndAudio {
             try engine?.start()
             var events: [CHHapticEvent] = []
 
-            // Rising granular particle shimmer
             for i in 0..<6 {
-                let time = Double(i) * 0.065
-                let intensity = Float(0.32 + Double(i) * 0.11)
-                let sharpness = Float(0.35 + Double(i) * 0.10)
+                let time = Double(i) * 0.062
+                let intensity = Float(0.34 + Double(i) * 0.11)
+                let sharpness = Float(0.38 + Double(i) * 0.10)
                 let event = CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
@@ -78,15 +90,14 @@ final class HapticsAndAudio {
                 events.append(event)
             }
 
-            // Final airy pop at particle release
             events.append(
                 CHHapticEvent(
                     eventType: .hapticTransient,
                     parameters: [
-                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.95),
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.96),
                         CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
                     ],
-                    relativeTime: 0.44
+                    relativeTime: 0.42
                 )
             )
 

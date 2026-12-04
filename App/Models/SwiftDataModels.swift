@@ -16,20 +16,22 @@ final class UserProfile {
     var remindersEnabled: Bool
     var isAppLockShielded: Bool
     var lastFreeEscapeDayKey: String?
+    var missionSwapOffset: Int = 0
 
     init(
         id: UUID = UUID(),
         hasCompletedOnboarding: Bool = false,
         startDate: Date = Date(),
-        challengeMode: ChallengeMode = .classic30,
-        accountabilityStyle: AccountabilityStyle = .clutterTax,
-        dailyTidyGoal: Int = 3,
+        challengeMode: ChallengeMode = .microZones,
+        accountabilityStyle: AccountabilityStyle = .gentleStreak,
+        dailyTidyGoal: Int = 5,
         preferredSkipTier: SkipTier = .tier2,
         morningLockHour: Int = 8,
         morningLockMinute: Int = 0,
         remindersEnabled: Bool = false,
         isAppLockShielded: Bool = false,
-        lastFreeEscapeDayKey: String? = nil
+        lastFreeEscapeDayKey: String? = nil,
+        missionSwapOffset: Int = 0
     ) {
         self.id = id
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -43,15 +45,16 @@ final class UserProfile {
         self.remindersEnabled = remindersEnabled
         self.isAppLockShielded = isAppLockShielded
         self.lastFreeEscapeDayKey = lastFreeEscapeDayKey
+        self.missionSwapOffset = missionSwapOffset
     }
 
     var challengeMode: ChallengeMode {
-        get { ChallengeMode(rawValue: challengeModeRaw) ?? .classic30 }
+        get { ChallengeMode.fromStored(challengeModeRaw) }
         set { challengeModeRaw = newValue.rawValue }
     }
 
     var accountabilityStyle: AccountabilityStyle {
-        get { AccountabilityStyle(rawValue: accountabilityStyleRaw) ?? .clutterTax }
+        get { AccountabilityStyle(rawValue: accountabilityStyleRaw) ?? .gentleStreak }
         set { accountabilityStyleRaw = newValue.rawValue }
     }
 

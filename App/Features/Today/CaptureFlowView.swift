@@ -3,9 +3,14 @@ import SwiftUI
 import UIKit
 import UnstuffCore
 
+/// Zero-homework 10-second capture flow:
+/// Snap 1 proof photo (or tap Digital Done) -> Immediately swipe up to dissolve!
+/// On-device AI tags quietly in the background; optional details stay collapsed unless tapped.
 struct CaptureFlowView: View {
     let dayNumber: Int
+    let mode: ChallengeMode
     let remainingToday: Int
+    let mission: DailyMission?
     let onItemDissolved: (
         _ quantity: Int,
         _ category: ItemCategory,
@@ -23,14 +28,15 @@ struct CaptureFlowView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var isDigitalMode = false
-    @State private var digitalNote = "Deleted blurry photos & unused apps"
+    @State private var digitalNote = "Cleared digital clutter & screenshots"
 
     @State private var category: ItemCategory = .decor
     @State private var fate: ItemFate = .donated
     @State private var quantity: Int = 1
     @State private var lootDollarText: String = ""
-    @State private var caption: String = "Ready to let go"
+    @State private var caption: String = ""
     @State private var isTagging = false
+    @State private var showOptionalDetails = false
     @State private var dragLook: CGSize = .zero
 
     private var hasReadyCard: Bool {
@@ -45,14 +51,26 @@ struct CaptureFlowView: View {
                 if !hasReadyCard {
                     chooseSourceView
                 } else {
-                    reviewAndDissolveView
+                    quickDissolveView
                 }
             }
-            .navigationTitle(hasReadyCard ? "Swipe Up to Unstuff" : "Log Clutter")
+            .navigationTitle(hasReadyCard ? "Swipe Up to Dissolve" : "Log Today's Win")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        HapticsAndAudio.shared.playTap()
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                if let m = mission {
+                    category = m.suggestedCategory
+                    caption = m.title
+                }
+                if mode == .dailyFive && remainingToday >= 5 {
+                    quantity = 5
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
@@ -73,30 +91,27 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Source Picker (Camera, Library, or Digital Quick-Log)
+    // MARK: - Step 1: 1-Tap Source Picker
 
     private var chooseSourceView: some View {
-        VStack(spacing: 22) {
-            KipMascotView(shell: .movingBox, mood: .eager, size: 150)
-                .padding(.top, 12)
+        VStack(spacing: 20) {
+            KipMascotView(shell: .movingBox, mood: .eager, size: 156, onTap: {
+                HapticsAndAudio.shared.playKipBoop()
+            })
+            .padding(.top, 8)
 
-            VStack(spacing: 6) {
-                Text("Day \(dayNumber) · \(remainingToday) left")
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                Text("Snap what you're letting go of — or clear digital junk for a fast win.")
-                    .font(.subheadline)
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    .multilineTextAlignment(.center)
+            if let m = mission, mode == .microZones {
+                KipSpeechBubble(text: "Today's 2-min spot: \(m.title)!")
+            } else {
+                KipSpeechBubble(text: "One quick photo of your pile or spot — zero sorting required!")
             }
-            .padding(.horizontal, 16)
 
             VStack(spacing: 14) {
                 Button {
                     HapticsAndAudio.shared.playTap()
                     showCamera = true
                 } label: {
-                    Label("Snap Photo Proof", systemImage: "camera.fill")
+                    Label("Snap Quick Proof Photo", systemImage: "camera.fill")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 17)
@@ -105,7 +120,7 @@ struct CaptureFlowView: View {
                 .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
 
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                    Label("Choose From Photo Library", systemImage: "photo.on.rectangle")
+                    Label("Pick From Photo Library", systemImage: "photo.on.rectangle")
                         .font(.system(.headline, design: .rounded, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -118,6 +133,9 @@ struct CaptureFlowView: View {
                     isDigitalMode = true
                     category = .digital
                     fate = .trashed
+                    if let m = mission, m.suggestedCategory == .digital {
+                        digitalNote = m.title
+                    }
                     Task {
                         isTagging = true
                         let tagged = await ItemTagger.shared.tagDigital(note: digitalNote)
@@ -125,8 +143,8 @@ struct CaptureFlowView: View {
                         isTagging = false
                     }
                 } label: {
-                    Label("Quick Digital Declutter (Photos / Apps)", systemImage: "iphone.gen3.slash")
-                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                    Label("Done! Digital / Quick Win (No Photo)", systemImage: "checkmark.seal.fill")
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .foregroundStyle(UnstuffTheme.coral)
@@ -139,12 +157,11 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Review & Swipe-to-Dissolve Stage
+    // MARK: - Step 2: Instant Swipe-to-Dissolve (Optional Details Collapsed!)
 
-    private var reviewAndDissolveView: some View {
+    private var quickDissolveView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Swipe-to-dissolve hero card
                 DissolveCardView(
                     onDragChanged: { dragLook = $0 },
                     onDissolveCompleted: {
@@ -157,19 +174,19 @@ struct CaptureFlowView: View {
                                 Image(uiImage: img)
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(height: 205)
+                                    .frame(height: 215)
                                     .frame(maxWidth: .infinity)
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             } else {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                                         .fill(UnstuffTheme.coralSoft)
-                                        .frame(height: 160)
+                                        .frame(height: 164)
                                     VStack(spacing: 8) {
-                                        Image(systemName: "iphone.gen3")
+                                        Image(systemName: mission?.symbolName ?? "sparkles")
                                             .font(.system(size: 40, weight: .semibold))
                                             .foregroundStyle(UnstuffTheme.coral)
-                                        TextField("What digital clutter did you clear?", text: $digitalNote)
+                                        TextField("Quick note (optional)", text: $digitalNote)
                                             .font(.subheadline.weight(.medium))
                                             .multilineTextAlignment(.center)
                                             .padding(.horizontal, 16)
@@ -180,22 +197,24 @@ struct CaptureFlowView: View {
                             HStack {
                                 if isTagging {
                                     ProgressView().scaleEffect(0.8)
-                                    Text("Kip is inspecting...")
+                                    Text("Kip is admiring your work...")
                                         .font(.footnote)
                                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 } else {
-                                    Text("“\(caption)”")
+                                    Text(caption.isEmpty ? "Ready to dissolve!" : "“\(caption)”")
                                         .font(.system(.subheadline, design: .rounded, weight: .semibold))
                                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                                         .lineLimit(1)
                                 }
                                 Spacer()
-                                Label("×\(quantity)", systemImage: "square.stack.fill")
-                                    .font(.caption.weight(.bold))
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
-                                    .foregroundStyle(UnstuffTheme.coral)
+                                if mode != .microZones {
+                                    Text("×\(quantity)")
+                                        .font(.caption.weight(.heavy))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                                        .foregroundStyle(UnstuffTheme.coral)
+                                }
                             }
 
                             Label("Swipe card upward to dissolve", systemImage: "arrow.up.circle.fill")
@@ -204,114 +223,150 @@ struct CaptureFlowView: View {
                         }
                     }
                 }
-                .frame(height: capturedImage != nil ? 305 : 260)
+                .frame(height: capturedImage != nil ? 316 : 265)
 
-                // Batch quantity stepper (solves the Day 25 Wall!)
-                SolidContentCard(cornerRadius: 20, padding: 14) {
-                    VStack(spacing: 12) {
-                        Stepper(value: $quantity, in: 1...ChallengeRules.maxBatchQuantity) {
-                            HStack {
-                                Text("Item Count")
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(quantity) \(quantity == 1 ? "item" : "items")")
-                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                    .foregroundStyle(UnstuffTheme.coral)
-                            }
+                // Fast 1-tap Full Pile toggle for Daily 5 mode (so 1 group photo clears the whole day!)
+                if mode == .dailyFive {
+                    HStack(spacing: 10) {
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            quantity = 1
+                        } label: {
+                            Text("1 Item")
+                                .font(.footnote.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .foregroundStyle(quantity == 1 ? .white : UnstuffTheme.ink(for: colorScheme))
+                                .background(Capsule().fill(quantity == 1 ? UnstuffTheme.coral : UnstuffTheme.cardSurface(for: colorScheme)))
                         }
+                        .buttonStyle(.plain)
 
-                        Divider()
-
-                        // Category horizontal pills
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("CATEGORY")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(ItemCategory.allCases) { cat in
-                                        let selected = category == cat
-                                        Button {
-                                            HapticsAndAudio.shared.playTap()
-                                            category = cat
-                                        } label: {
-                                            Label(cat.displayName, systemImage: cat.symbolName)
-                                                .font(.caption.weight(.semibold))
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 8)
-                                                .foregroundStyle(selected ? .white : UnstuffTheme.ink(for: colorScheme))
-                                                .background(
-                                                    Capsule()
-                                                        .fill(selected ? UnstuffTheme.coral : UnstuffTheme.canvas(for: colorScheme))
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            quantity = 5
+                        } label: {
+                            Text("Full Pile of 5 (Done Today!)")
+                                .font(.footnote.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .foregroundStyle(quantity == 5 ? .white : UnstuffTheme.ink(for: colorScheme))
+                                .background(Capsule().fill(quantity == 5 ? UnstuffTheme.sage : UnstuffTheme.cardSurface(for: colorScheme)))
                         }
-
-                        Divider()
-
-                        // Fate pills + optional Sold Loot $
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("WHAT HAPPENED TO IT?")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(ItemFate.allCases) { f in
-                                        let selected = fate == f
-                                        Button {
-                                            HapticsAndAudio.shared.playTap()
-                                            fate = f
-                                        } label: {
-                                            Label(f.displayName, systemImage: f.symbolName)
-                                                .font(.caption.weight(.semibold))
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 8)
-                                                .foregroundStyle(selected ? .white : UnstuffTheme.ink(for: colorScheme))
-                                                .background(
-                                                    Capsule()
-                                                        .fill(selected ? UnstuffTheme.sage : UnstuffTheme.canvas(for: colorScheme))
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-
-                            if fate == .sold {
-                                HStack {
-                                    Text("Loot Earned ($)")
-                                        .font(.subheadline.weight(.medium))
-                                    Spacer()
-                                    TextField("0.00", text: $lootDollarText)
-                                        .keyboardType(.decimalPad)
-                                        .multilineTextAlignment(.trailing)
-                                        .font(.system(.body, design: .monospaced, weight: .bold))
-                                        .frame(width: 96)
-                                        .padding(8)
-                                        .background(UnstuffTheme.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 10))
-                                }
-                                .padding(.top, 4)
-                            }
-                        }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                // Accessible tap button fallback for users who prefer tap over swipe
+                // Accessible tap-to-dissolve button (always available without opening optional details)
                 Button {
                     HapticsAndAudio.shared.playDissolveBurst()
                     commitAndDismiss()
                 } label: {
-                    Text("Let Go (\(quantity) \(quantity == 1 ? "Item" : "Items"))")
+                    Text(mode == .microZones ? "Complete Today's Mission" : "Dissolve (\(quantity) \(quantity == 1 ? "Item" : "Items"))")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .foregroundStyle(.white)
                 }
                 .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+
+                // Optional Details Drawer — collapsed by default so ZERO categorizing homework!
+                SolidContentCard(cornerRadius: 20, padding: 14) {
+                    DisclosureGroup(isExpanded: $showOptionalDetails) {
+                        VStack(spacing: 12) {
+                            if mode != .microZones {
+                                Stepper(value: $quantity, in: 1...ChallengeRules.maxBatchQuantity) {
+                                    HStack {
+                                        Text("Item Count")
+                                            .font(.subheadline.weight(.semibold))
+                                        Spacer()
+                                        Text("\(quantity)")
+                                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                            .foregroundStyle(UnstuffTheme.coral)
+                                    }
+                                }
+                                Divider()
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("CATEGORY (AUTO-TAGGED)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(ItemCategory.allCases) { cat in
+                                            let selected = category == cat
+                                            Button {
+                                                HapticsAndAudio.shared.playTap()
+                                                category = cat
+                                            } label: {
+                                                Label(cat.displayName, systemImage: cat.symbolName)
+                                                    .font(.caption.weight(.semibold))
+                                                    .padding(.horizontal, 12)
+                                                    .padding(.vertical, 8)
+                                                    .foregroundStyle(selected ? .white : UnstuffTheme.ink(for: colorScheme))
+                                                    .background(Capsule().fill(selected ? UnstuffTheme.coral : UnstuffTheme.canvas(for: colorScheme)))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Divider()
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("WHAT HAPPENED TO IT?")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(ItemFate.allCases) { f in
+                                            let selected = fate == f
+                                            Button {
+                                                HapticsAndAudio.shared.playTap()
+                                                fate = f
+                                            } label: {
+                                                Label(f.displayName, systemImage: f.symbolName)
+                                                    .font(.caption.weight(.semibold))
+                                                    .padding(.horizontal, 12)
+                                                    .padding(.vertical, 8)
+                                                    .foregroundStyle(selected ? .white : UnstuffTheme.ink(for: colorScheme))
+                                                    .background(Capsule().fill(selected ? UnstuffTheme.sage : UnstuffTheme.canvas(for: colorScheme)))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+
+                                if fate == .sold {
+                                    HStack {
+                                        Text("Loot Earned ($)")
+                                            .font(.subheadline.weight(.medium))
+                                        Spacer()
+                                        TextField("0.00", text: $lootDollarText)
+                                            .keyboardType(.decimalPad)
+                                            .multilineTextAlignment(.trailing)
+                                            .font(.system(.body, design: .monospaced, weight: .bold))
+                                            .frame(width: 96)
+                                            .padding(8)
+                                            .background(UnstuffTheme.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 10))
+                                    }
+                                    .padding(.top, 4)
+                                }
+                            }
+                        }
+                        .padding(.top, 10)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "tag.fill")
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                            Text("Add details or $ earned (optional)")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        }
+                    }
+                    .tint(UnstuffTheme.coral)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
@@ -333,7 +388,7 @@ struct CaptureFlowView: View {
         let dollars = Double(lootDollarText.replacingOccurrences(of: ",", with: ".")) ?? 0
         let lootCents = fate == .sold ? max(0, Int((dollars * 100).rounded())) : 0
         let thumbData = capturedImage.flatMap { PhotoProcessor.processForLocalArchive($0) }
-        let finalCaption = isDigitalMode ? digitalNote : caption
+        let finalCaption = isDigitalMode ? digitalNote : (caption.isEmpty ? (mission?.title ?? "Unstuffed!") : caption)
 
         onItemDissolved(
             quantity,

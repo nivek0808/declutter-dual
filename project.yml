@@ -32,17 +32,18 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes:
+          - Info.plist
+          - Unstuff.entitlements
       - path: Shared
       - path: Unstuff.storekit
-    info:
-      path: App/Info.plist
-    entitlements:
-      path: App/Unstuff.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff
         PRODUCT_NAME: Unstuff
-        INFOPLIST_KEY_CFBundleDisplayName: Unstuff
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Unstuff.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: "YES"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
@@ -71,16 +72,17 @@ targets:
     platform: iOS
     sources:
       - path: Widgets
+        excludes:
+          - Info.plist
+          - UnstuffWidgets.entitlements
       - path: Shared
-    info:
-      path: Widgets/Info.plist
-    entitlements:
-      path: Widgets/UnstuffWidgets.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.widgets
         PRODUCT_NAME: UnstuffWidgets
-        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widgets/UnstuffWidgets.entitlements
         SKIP_INSTALL: "YES"
         CODE_SIGN_STYLE: Automatic
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
@@ -92,16 +94,17 @@ targets:
     platform: iOS
     sources:
       - path: ScreenTime/Monitor
+        excludes:
+          - Info.plist
+          - UnstuffMonitor.entitlements
       - path: Shared/SharedSelectionStore.swift
-    info:
-      path: ScreenTime/Monitor/Info.plist
-    entitlements:
-      path: ScreenTime/Monitor/UnstuffMonitor.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.monitor
         PRODUCT_NAME: UnstuffMonitor
-        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Monitor
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: ScreenTime/Monitor/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ScreenTime/Monitor/UnstuffMonitor.entitlements
         SKIP_INSTALL: "YES"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
         CODE_SIGN_STYLE: Automatic
@@ -114,15 +117,16 @@ targets:
     platform: iOS
     sources:
       - path: ScreenTime/ShieldConfig
-    info:
-      path: ScreenTime/ShieldConfig/Info.plist
-    entitlements:
-      path: ScreenTime/ShieldConfig/UnstuffShieldConfig.entitlements
+        excludes:
+          - Info.plist
+          - UnstuffShieldConfig.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.shield-config
         PRODUCT_NAME: UnstuffShieldConfig
-        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Shield UI
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: ScreenTime/ShieldConfig/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ScreenTime/ShieldConfig/UnstuffShieldConfig.entitlements
         SKIP_INSTALL: "YES"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
         CODE_SIGN_STYLE: Automatic
@@ -135,15 +139,16 @@ targets:
     platform: iOS
     sources:
       - path: ScreenTime/ShieldAction
-    info:
-      path: ScreenTime/ShieldAction/Info.plist
-    entitlements:
-      path: ScreenTime/ShieldAction/UnstuffShieldAction.entitlements
+        excludes:
+          - Info.plist
+          - UnstuffShieldAction.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kevin.unstuff.shield-action
         PRODUCT_NAME: UnstuffShieldAction
-        INFOPLIST_KEY_CFBundleDisplayName: Unstuff Shield Action
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: ScreenTime/ShieldAction/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ScreenTime/ShieldAction/UnstuffShieldAction.entitlements
         SKIP_INSTALL: "YES"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENABLE_SCREEN_TIME_LOCK"
         CODE_SIGN_STYLE: Automatic

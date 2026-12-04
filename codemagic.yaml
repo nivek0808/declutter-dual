@@ -58,6 +58,13 @@ workflows:
           done
           sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"$NEXT_BUILD\"/" project.yml
           xcodegen generate
+          # Verify XcodeGen preserved all Info.plist and entitlements keys
+          grep -q "UILaunchScreen" App/Info.plist
+          grep -q "com.apple.developer.family-controls" App/Unstuff.entitlements
+          grep -q "NSExtensionPointIdentifier" Widgets/Info.plist
+          grep -q "com.apple.deviceactivity.monitor-extension" ScreenTime/Monitor/Info.plist
+          grep -q "com.apple.ManagedSettingsUI.shield-configuration-service" ScreenTime/ShieldConfig/Info.plist
+          grep -q "com.apple.ManagedSettings.shield-action-service" ScreenTime/ShieldAction/Info.plist
       - name: Set up code signing (permanent single Apple Distribution key)
         script: |
           set -e

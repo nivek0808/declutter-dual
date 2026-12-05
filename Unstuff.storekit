@@ -90,7 +90,7 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "29.99",
+          "displayPrice" : "19.99",
           "familyShareable" : true,
           "groupNumber" : 1,
           "internalID" : "UNSTUFF_PRO_ANNUAL",
@@ -102,7 +102,7 @@
           },
           "localizations" : [
             {
-              "description" : "Unlimited 30-day seasons, all 5 Kip shells, full Clutter Receipt stats, and App Lock.",
+              "description" : "All 30 days, all 5 Kip shells, both App Lock & Clutter Tax modes, and unlimited reset seasons.",
               "displayName" : "Unstuff Pro Annual",
               "locale" : "en_US"
             }
@@ -120,13 +120,13 @@
           "codeOffers" : [
 
           ],
-          "displayPrice" : "4.99",
+          "displayPrice" : "1.99",
           "familyShareable" : true,
           "groupNumber" : 2,
           "internalID" : "UNSTUFF_PRO_MONTHLY",
           "localizations" : [
             {
-              "description" : "Monthly access to Unstuff Pro.",
+              "description" : "Monthly access to Unstuff Pro across both App Lock & Clutter Tax modes.",
               "displayName" : "Unstuff Pro Monthly",
               "locale" : "en_US"
             }

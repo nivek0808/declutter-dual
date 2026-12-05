@@ -13,7 +13,7 @@ public enum WeekChapter: Int, Codable, CaseIterable, Sendable, Identifiable {
         case .surfacesAndCalm: "Week 1 · Quick Calm & Surfaces"
         case .kitchenAndFridge: "Week 2 · Kitchen & Everyday Zones"
         case .closetAndWear: "Week 3 · Closet & Drawers"
-        case .deskTechAndGlass: "Week 4 · Desk, Digital & Liquid Glass"
+        case .deskTechAndGlass: "Week 4 · Desk, Rooms & Liquid Glass"
         }
     }
 
@@ -22,7 +22,7 @@ public enum WeekChapter: Int, Codable, CaseIterable, Sendable, Identifiable {
         case .surfacesAndCalm: "Fast visual wins that instantly clear your head"
         case .kitchenAndFridge: "Easy expires, duplicates & hidden counter clutter"
         case .closetAndWear: "Let go of the 'maybe someday' pile"
-        case .deskTechAndGlass: "Cables, digital fog & Kip's final shell upgrade"
+        case .deskTechAndGlass: "Cables, living spaces & Kip's final shell upgrade"
         }
     }
 
@@ -71,7 +71,7 @@ public struct MissionLibrary: Sendable {
         // Week 1 — Surfaces & Instant Calm
         DailyMission(dayNumber: 1, chapter: .surfacesAndCalm, title: "Nightstand Reset", actionPrompt: "Clear 1 nightstand surface of wrappers, old mugs, or stray clutter.", estimatedMinutes: 2, suggestedCategory: .decor, symbolName: "bed.double.fill"),
         DailyMission(dayNumber: 2, chapter: .surfacesAndCalm, title: "Entryway Drop Zone", actionPrompt: "Grab 2–3 random things piling up near your front door.", estimatedMinutes: 3, suggestedCategory: .decor, symbolName: "door.left.hand.open"),
-        DailyMission(dayNumber: 3, chapter: .surfacesAndCalm, title: "Photo Roll Quick Sweep", actionPrompt: "Delete 20 blurry screenshots or duplicate photos from your phone.", estimatedMinutes: 2, suggestedCategory: .digital, symbolName: "photo.stack.fill"),
+        DailyMission(dayNumber: 3, chapter: .surfacesAndCalm, title: "Trash & Surface Sweep", actionPrompt: "Grab 3 obvious wrappers, empty bottles, or stray trash items from your room.", estimatedMinutes: 2, suggestedCategory: .decor, symbolName: "trash.fill"),
         DailyMission(dayNumber: 4, chapter: .surfacesAndCalm, title: "Bathroom Counter Clear", actionPrompt: "Toss 2 empty, dried-out, or expired bottles near your sink.", estimatedMinutes: 3, suggestedCategory: .bathroom, symbolName: "drop.fill"),
         DailyMission(dayNumber: 5, chapter: .surfacesAndCalm, title: "Wallet & Bag Cleanout", actionPrompt: "Dump old paper receipts and mystery cards from your everyday bag.", estimatedMinutes: 2, suggestedCategory: .papers, symbolName: "bag.fill"),
         DailyMission(dayNumber: 6, chapter: .surfacesAndCalm, title: "Coffee Table Calm", actionPrompt: "Clear stray remotes, coasters, magazines, or clutter off your main table.", estimatedMinutes: 3, suggestedCategory: .decor, symbolName: "table.furniture.fill"),
@@ -95,12 +95,12 @@ public struct MissionLibrary: Sendable {
         DailyMission(dayNumber: 20, chapter: .closetAndWear, title: "Loungewear Drawer", actionPrompt: "Let go of 2 faded or scratchy pajamas/tees taking up prime drawer space.", estimatedMinutes: 3, suggestedCategory: .clothes, symbolName: "cabinet.fill"),
         DailyMission(dayNumber: 21, chapter: .closetAndWear, title: "Coat & Jacket Check", actionPrompt: "Check coat hooks and pockets — donate 1 jacket, scarf, or hat you never wear.", estimatedMinutes: 3, suggestedCategory: .clothes, symbolName: "cloud.snow.fill"),
 
-        // Week 4 — Desk, Tech & Digital Clarity
+        // Week 4 — Desk, Rooms & Liquid Glass
         DailyMission(dayNumber: 22, chapter: .deskTechAndGlass, title: "Mystery Cable Tangle", actionPrompt: "Recycle 2–3 unknown chargers, old earbuds, or micro-USB cords.", estimatedMinutes: 3, suggestedCategory: .tech, symbolName: "cable.connector"),
-        DailyMission(dayNumber: 23, chapter: .deskTechAndGlass, title: "Home Screen App Purge", actionPrompt: "Delete 5 apps you haven't opened in months.", estimatedMinutes: 2, suggestedCategory: .digital, symbolName: "iphone.gen3.slash"),
+        DailyMission(dayNumber: 23, chapter: .deskTechAndGlass, title: "Coat Pockets & Everyday Bag", actionPrompt: "Empty crumpled tissues, old receipts, and forgotten junk from pockets & bags.", estimatedMinutes: 2, suggestedCategory: .papers, symbolName: "bag.fill"),
         DailyMission(dayNumber: 24, chapter: .deskTechAndGlass, title: "Desk Surface Reset", actionPrompt: "Clear old sticky notes, dead batteries, and stray cords from your desk.", estimatedMinutes: 4, suggestedCategory: .tech, symbolName: "desktopcomputer"),
         DailyMission(dayNumber: 25, chapter: .deskTechAndGlass, title: "Bookshelf Breath", actionPrompt: "Pick 2 books or magazines you've finished (or know you won't read) to pass on.", estimatedMinutes: 3, suggestedCategory: .books, symbolName: "book.closed.fill"),
-        DailyMission(dayNumber: 26, chapter: .deskTechAndGlass, title: "Inbox Unsubscribe Sprint", actionPrompt: "Unsubscribe from 5 noisy promo newsletters cluttering your inbox.", estimatedMinutes: 3, suggestedCategory: .digital, symbolName: "tray.and.arrow.down.fill"),
+        DailyMission(dayNumber: 26, chapter: .deskTechAndGlass, title: "Utensil & Gadget Drawer", actionPrompt: "Pull 2 duplicate spatulas, bent whisks, or kitchen tools you never touch.", estimatedMinutes: 3, suggestedCategory: .kitchen, symbolName: "fork.knife"),
         DailyMission(dayNumber: 27, chapter: .deskTechAndGlass, title: "Old Manuals & Boxes", actionPrompt: "Recycle empty gadget boxes and paper manuals you can find online anytime.", estimatedMinutes: 3, suggestedCategory: .papers, symbolName: "shippingbox.fill"),
         DailyMission(dayNumber: 28, chapter: .deskTechAndGlass, title: "Living Room Corners", actionPrompt: "Spot 3 decorative knick-knacks, blankets, or pillows that crowd the room.", estimatedMinutes: 4, suggestedCategory: .decor, symbolName: "sofa.fill"),
         DailyMission(dayNumber: 29, chapter: .deskTechAndGlass, title: "Closet Floor Sweep", actionPrompt: "Clear 1 forgotten bag, box, or stack sitting on a closet floor.", estimatedMinutes: 5, suggestedCategory: .decor, symbolName: "archivebox.fill"),

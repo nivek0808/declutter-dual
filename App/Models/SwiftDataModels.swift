@@ -23,7 +23,7 @@ final class UserProfile {
         hasCompletedOnboarding: Bool = false,
         startDate: Date = Date(),
         challengeMode: ChallengeMode = .microZones,
-        accountabilityStyle: AccountabilityStyle = .gentleStreak,
+        accountabilityStyle: AccountabilityStyle = .appLock,
         dailyTidyGoal: Int = 5,
         preferredSkipTier: SkipTier = .tier2,
         morningLockHour: Int = 8,
@@ -54,7 +54,7 @@ final class UserProfile {
     }
 
     var accountabilityStyle: AccountabilityStyle {
-        get { AccountabilityStyle(rawValue: accountabilityStyleRaw) ?? .gentleStreak }
+        get { AccountabilityStyle.fromStored(accountabilityStyleRaw) }
         set { accountabilityStyleRaw = newValue.rawValue }
     }
 

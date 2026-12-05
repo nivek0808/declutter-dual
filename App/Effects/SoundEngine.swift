@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import Observation
+import SwiftUI
 
 enum UnstuffSound: CaseIterable, Sendable {
     case softTap
@@ -11,59 +12,154 @@ enum UnstuffSound: CaseIterable, Sendable {
     case shellUpgrade
     case receiptPrint
     case guiltySigh
+
+    var resourceName: String {
+        switch self {
+        case .softTap: "sfx_ui_tap"
+        case .kipChirp: "sfx_kip_pop"
+        case .dissolveSparkle: "sfx_dissolve"
+        case .missionComplete: "sfx_day_complete"
+        case .milestoneFanfare: "sfx_milestone"
+        case .shellUpgrade: "sfx_milestone"
+        case .receiptPrint: "sfx_receipt"
+        case .guiltySigh: "sfx_sigh"
+        }
+    }
 }
 
-/// Duolingo-style synthesized AVAudioEngine soundscape.
-/// Uses `.playback` + `.mixWithOthers` so playful feedback works cleanly even with the silent switch on
-/// without interrupting Spotify/podcasts, controlled by an in-app Sound Effects toggle.
+/// Studio-warm AVAudioEngine audio engine with:
+/// - Seamless cozy acoustic kalimba & felt Rhodes background soundtrack loop
+/// - Physically-modeled organic acoustic sound effects routed through warm EQ + room glue
+/// - Smart coexistence with Spotify / Apple Music / Podcasts (`.playback` + `.mixWithOthers`)
+/// - Independent in-app Background Music and Sound Effects toggles
 @MainActor
 @Observable
 final class SoundEngine {
     static let shared = SoundEngine()
 
-    private static let enabledKey = "unstuff.sound.enabled.v1"
+    private static let sfxEnabledKey = "unstuff.sound.enabled.v1"
+    private static let musicEnabledKey = "unstuff.music.enabled.v1"
+    private static let musicResourceName = "unstuff_bg_cozy"
 
     var isEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
+            UserDefaults.standard.set(isEnabled, forKey: Self.sfxEnabledKey)
+        }
+    }
+
+    var musicEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(musicEnabled, forKey: Self.musicEnabledKey)
+            if musicEnabled {
+                startBackgroundMusicIfAllowed()
+            } else {
+                fadeOutAndStopMusic()
+            }
         }
     }
 
     private let engine = AVAudioEngine()
-    private var players: [AVAudioPlayerNode] = []
+    private let sfxMixer = AVAudioMixerNode()
+    private let warmthEQ = AVAudioUnitEQ(numberOfBands: 1)
+    private let roomReverb = AVAudioUnitReverb()
+    private let musicPlayer = AVAudioPlayerNode()
+
+    private var sfxPlayers: [AVAudioPlayerNode] = []
     private var nextPlayerIndex = 0
     private var buffers: [UnstuffSound: AVAudioPCMBuffer] = [:]
+    private var musicBuffer: AVAudioPCMBuffer?
+
     private let sampleRate: Double = 44_100
     private let format: AVAudioFormat
+    private let targetMusicVolume: Float = 0.28
+
+    private var isAppActive = true
+    private var musicFadeTask: Task<Void, Never>?
+    private var isMusicScheduled = false
 
     private init() {
-        if UserDefaults.standard.object(forKey: Self.enabledKey) == nil {
+        if UserDefaults.standard.object(forKey: Self.sfxEnabledKey) == nil {
             self.isEnabled = true
         } else {
-            self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+            self.isEnabled = UserDefaults.standard.bool(forKey: Self.sfxEnabledKey)
+        }
+
+        if UserDefaults.standard.object(forKey: Self.musicEnabledKey) == nil {
+            self.musicEnabled = true
+        } else {
+            self.musicEnabled = UserDefaults.standard.bool(forKey: Self.musicEnabledKey)
         }
 
         self.format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         configureSession()
         setupEngine()
-        synthesizeAllSounds()
+        loadAllAudioAssets()
+        observeAudioInterruptions()
+        startBackgroundMusicIfAllowed()
     }
 
+    // MARK: - Public Controls
+
     func play(_ sound: UnstuffSound) {
-        guard isEnabled, let buffer = buffers[sound], !players.isEmpty else { return }
+        guard isEnabled, let buffer = buffers[sound], !sfxPlayers.isEmpty else { return }
 
-        if !engine.isRunning {
-            configureSession()
-            try? engine.start()
-        }
+        ensureEngineRunning()
 
-        let player = players[nextPlayerIndex]
-        nextPlayerIndex = (nextPlayerIndex + 1) % players.count
+        let player = sfxPlayers[nextPlayerIndex]
+        nextPlayerIndex = (nextPlayerIndex + 1) % sfxPlayers.count
 
         player.stop()
         player.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
         player.play()
     }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            isAppActive = true
+            configureSession()
+            ensureEngineRunning()
+            startBackgroundMusicIfAllowed()
+        case .inactive, .background:
+            isAppActive = false
+            fadeOutAndStopMusic(pauseEngineAfter: true)
+        @unknown default:
+            break
+        }
+    }
+
+    func startBackgroundMusicIfAllowed() {
+        guard isAppActive, musicEnabled, let buffer = musicBuffer else { return }
+        // Politely yield background music if user is listening to Spotify, Apple Music, or Podcasts
+        guard !AVAudioSession.sharedInstance().isOtherAudioPlaying else {
+            fadeOutAndStopMusic()
+            return
+        }
+
+        ensureEngineRunning()
+
+        if !musicPlayer.isPlaying {
+            musicPlayer.stop()
+            musicPlayer.volume = 0.0
+            musicPlayer.scheduleBuffer(buffer, at: nil, options: [.loops], completionHandler: nil)
+            isMusicScheduled = true
+            musicPlayer.play()
+        }
+
+        fadeMusic(to: targetMusicVolume, durationMs: 650, stopAtEnd: false, pauseEngineAtEnd: false)
+    }
+
+    func fadeOutAndStopMusic(pauseEngineAfter: Bool = false) {
+        guard musicPlayer.isPlaying || isMusicScheduled else {
+            if pauseEngineAfter && engine.isRunning {
+                engine.pause()
+            }
+            return
+        }
+        fadeMusic(to: 0.0, durationMs: 320, stopAtEnd: true, pauseEngineAtEnd: pauseEngineAfter)
+    }
+
+    // MARK: - Engine Setup
 
     private func configureSession() {
         let session = AVAudioSession.sharedInstance()
@@ -71,225 +167,142 @@ final class SoundEngine {
         try? session.setActive(true)
     }
 
+    private func ensureEngineRunning() {
+        if !engine.isRunning {
+            configureSession()
+            try? engine.start()
+        }
+    }
+
     private func setupEngine() {
+        // Gentle warm high-shelf EQ so all SFX feel soft, velvety, and modern
+        let band = warmthEQ.bands[0]
+        band.filterType = .highShelf
+        band.frequency = 5_200
+        band.gain = -2.5
+        band.bypass = false
+
+        // Subtle shared room glue
+        roomReverb.loadFactoryPreset(.smallRoom)
+        roomReverb.wetDryMix = 10
+
+        engine.attach(sfxMixer)
+        engine.attach(warmthEQ)
+        engine.attach(roomReverb)
+        engine.attach(musicPlayer)
+
         for _ in 0..<4 {
             let node = AVAudioPlayerNode()
             engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: format)
-            players.append(node)
+            engine.connect(node, to: sfxMixer, format: format)
+            sfxPlayers.append(node)
         }
-        engine.mainMixerNode.outputVolume = 0.82
+
+        engine.connect(sfxMixer, to: warmthEQ, format: format)
+        engine.connect(warmthEQ, to: roomReverb, format: format)
+        engine.connect(roomReverb, to: engine.mainMixerNode, format: format)
+        engine.connect(musicPlayer, to: engine.mainMixerNode, format: format)
+
+        sfxMixer.outputVolume = 0.88
+        musicPlayer.volume = 0.0
+        engine.mainMixerNode.outputVolume = 0.90
+
         try? engine.start()
     }
 
-    // MARK: - Procedural Studio Sound Synthesis (Zero External Asset Bloat)
+    private func fadeMusic(
+        to target: Float,
+        durationMs: Int,
+        stopAtEnd: Bool,
+        pauseEngineAtEnd: Bool
+    ) {
+        musicFadeTask?.cancel()
+        let startVol = musicPlayer.volume
+        let steps = 16
+        let stepNs = UInt64(max(12, durationMs / steps)) * 1_000_000
 
-    private func synthesizeAllSounds() {
-        buffers[.softTap] = makeToneSequence(
-            duration: 0.09,
-            notes: [
-                SynthNote(freq: 620, start: 0.0, length: 0.065, gain: 0.22, harmonic2: 0.20, harmonic3: 0.05)
-            ]
-        )
-
-        // Playful Kip marimba double-chirp + crisp tiny pincer click
-        buffers[.kipChirp] = makeToneSequence(
-            duration: 0.30,
-            notes: [
-                SynthNote(freq: 784.0, start: 0.00, length: 0.11, gain: 0.34, harmonic2: 0.28, harmonic3: 0.10, glideTo: 880.0),
-                SynthNote(freq: 1046.5, start: 0.085, length: 0.16, gain: 0.38, harmonic2: 0.22, harmonic3: 0.08, glideTo: 1174.7),
-                SynthNote(freq: 2100.0, start: 0.19, length: 0.035, gain: 0.14, harmonic2: 0.10, harmonic3: 0.0)
-            ]
-        )
-
-        // Signature sparkling ascending pentatonic dissolve + airy whoosh + warm release pop
-        buffers[.dissolveSparkle] = makeDissolveBuffer()
-
-        // Joyful Duolingo-inspired 4-note acoustic chime arpeggio (C5 -> E5 -> G5 -> C6)
-        buffers[.missionComplete] = makeToneSequence(
-            duration: 0.72,
-            notes: [
-                SynthNote(freq: 523.25, start: 0.00, length: 0.20, gain: 0.34, harmonic2: 0.26, harmonic3: 0.08),
-                SynthNote(freq: 659.25, start: 0.09, length: 0.22, gain: 0.36, harmonic2: 0.26, harmonic3: 0.08),
-                SynthNote(freq: 783.99, start: 0.18, length: 0.24, gain: 0.38, harmonic2: 0.28, harmonic3: 0.10),
-                SynthNote(freq: 1046.50, start: 0.27, length: 0.42, gain: 0.42, harmonic2: 0.30, harmonic3: 0.12),
-                SynthNote(freq: 1318.51, start: 0.30, length: 0.38, gain: 0.18, harmonic2: 0.15, harmonic3: 0.05)
-            ]
-        )
-
-        // Triumphant milestone / weekly streak celebration fanfare
-        buffers[.milestoneFanfare] = makeToneSequence(
-            duration: 1.05,
-            notes: [
-                SynthNote(freq: 523.25, start: 0.00, length: 0.22, gain: 0.32, harmonic2: 0.25, harmonic3: 0.10),
-                SynthNote(freq: 659.25, start: 0.09, length: 0.22, gain: 0.34, harmonic2: 0.25, harmonic3: 0.10),
-                SynthNote(freq: 783.99, start: 0.18, length: 0.24, gain: 0.36, harmonic2: 0.25, harmonic3: 0.10),
-                SynthNote(freq: 987.77, start: 0.27, length: 0.26, gain: 0.34, harmonic2: 0.22, harmonic3: 0.08),
-                SynthNote(freq: 1046.50, start: 0.36, length: 0.62, gain: 0.42, harmonic2: 0.32, harmonic3: 0.14),
-                SynthNote(freq: 1318.51, start: 0.38, length: 0.60, gain: 0.24, harmonic2: 0.20, harmonic3: 0.08),
-                SynthNote(freq: 1567.98, start: 0.42, length: 0.56, gain: 0.20, harmonic2: 0.16, harmonic3: 0.06)
-            ]
-        )
-
-        // Magical shimmer chord swell for Shell Evolution upgrades
-        buffers[.shellUpgrade] = makeToneSequence(
-            duration: 1.15,
-            notes: [
-                SynthNote(freq: 440.00, start: 0.00, length: 0.85, gain: 0.22, harmonic2: 0.30, harmonic3: 0.12),
-                SynthNote(freq: 554.37, start: 0.10, length: 0.85, gain: 0.24, harmonic2: 0.30, harmonic3: 0.12),
-                SynthNote(freq: 659.25, start: 0.20, length: 0.85, gain: 0.26, harmonic2: 0.28, harmonic3: 0.12),
-                SynthNote(freq: 880.00, start: 0.32, length: 0.78, gain: 0.30, harmonic2: 0.25, harmonic3: 0.10),
-                SynthNote(freq: 1318.51, start: 0.46, length: 0.65, gain: 0.22, harmonic2: 0.20, harmonic3: 0.08)
-            ]
-        )
-
-        // Retro thermal printer mechanical zzzt-chk!
-        buffers[.receiptPrint] = makeReceiptBuffer()
-
-        // Gentle playful descending sigh (E4 -> C4)
-        buffers[.guiltySigh] = makeToneSequence(
-            duration: 0.55,
-            notes: [
-                SynthNote(freq: 392.0, start: 0.00, length: 0.22, gain: 0.28, harmonic2: 0.20, harmonic3: 0.04, glideTo: 349.2),
-                SynthNote(freq: 329.6, start: 0.20, length: 0.32, gain: 0.30, harmonic2: 0.18, harmonic3: 0.04, glideTo: 261.6)
-            ]
-        )
-    }
-
-    private struct SynthNote {
-        let freq: Double
-        let start: Double
-        let length: Double
-        let gain: Double
-        let harmonic2: Double
-        let harmonic3: Double
-        var glideTo: Double? = nil
-    }
-
-    private func makeToneSequence(duration: Double, notes: [SynthNote]) -> AVAudioPCMBuffer {
-        let frameCount = AVAudioFrameCount(duration * sampleRate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
-        buffer.frameLength = frameCount
-        let left = buffer.floatChannelData![0]
-        let right = buffer.floatChannelData![1]
-
-        for i in 0..<Int(frameCount) {
-            let t = Double(i) / sampleRate
-            var sample: Double = 0
-
-            for note in notes {
-                let local = t - note.start
-                guard local >= 0, local < note.length else { continue }
-                let norm = local / note.length
-                // Smooth 5ms attack + warm acoustic exponential decay
-                let attack = min(1.0, local / 0.006)
-                let decay = exp(-norm * 4.6) * (1.0 - pow(norm, 5.0))
-                let env = attack * decay
-
-                let targetFreq = note.glideTo ?? note.freq
-                let currentFreq = note.freq + (targetFreq - note.freq) * norm
-                let phase = 2.0 * .pi * currentFreq * local
-                let wave = sin(phase)
-                    + note.harmonic2 * sin(phase * 2.0)
-                    + note.harmonic3 * sin(phase * 3.0)
-
-                sample += wave * env * note.gain
+        musicFadeTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for step in 1...steps {
+                if Task.isCancelled { return }
+                let progress = Float(step) / Float(steps)
+                self.musicPlayer.volume = startVol + (target - startVol) * progress
+                try? await Task.sleep(nanoseconds: stepNs)
             }
+            if Task.isCancelled { return }
+            self.musicPlayer.volume = target
+            if stopAtEnd {
+                self.musicPlayer.stop()
+                self.isMusicScheduled = false
+            }
+            if pauseEngineAtEnd && !self.isAppActive && self.engine.isRunning {
+                self.engine.pause()
+            }
+        }
+    }
 
-            let clamped = Float(max(-0.92, min(0.92, sample)))
-            left[i] = clamped
-            right[i] = clamped
+    private func observeAudioInterruptions() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            guard
+                let info = notification.userInfo,
+                let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                let type = AVAudioSession.InterruptionType(rawValue: rawType)
+            else { return }
+
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch type {
+                case .began:
+                    self.fadeOutAndStopMusic()
+                case .ended:
+                    if self.isAppActive {
+                        self.configureSession()
+                        self.ensureEngineRunning()
+                        self.startBackgroundMusicIfAllowed()
+                    }
+                @unknown default:
+                    break
+                }
+            }
+        }
+    }
+
+    // MARK: - Studio Asset Loading
+
+    private func loadAllAudioAssets() {
+        musicBuffer = loadBundledBuffer(named: Self.musicResourceName)
+        for sound in UnstuffSound.allCases {
+            if let loaded = loadBundledBuffer(named: sound.resourceName) {
+                buffers[sound] = loaded
+            }
+        }
+    }
+
+    private func loadBundledBuffer(named name: String) -> AVAudioPCMBuffer? {
+        let url = Bundle.main.url(forResource: name, withExtension: "wav")
+            ?? Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Audio")
+            ?? Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Resources/Audio")
+
+        guard let url, let audioFile = try? AVAudioFile(forReading: url) else {
+            return nil
         }
 
-        return buffer
-    }
-
-    private func makeDissolveBuffer() -> AVAudioPCMBuffer {
-        let duration = 0.62
-        let frameCount = AVAudioFrameCount(duration * sampleRate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
-        buffer.frameLength = frameCount
-        let left = buffer.floatChannelData![0]
-        let right = buffer.floatChannelData![1]
-
-        let sparkleFreqs: [Double] = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50]
-        var noiseSeed: UInt64 = 0x9E3779B97F4A7C15
-        var lpState: Double = 0
-
-        for i in 0..<Int(frameCount) {
-            let t = Double(i) / sampleRate
-            var sL: Double = 0
-            var sR: Double = 0
-
-            // Soft airy upward whoosh (filtered deterministic noise)
-            noiseSeed = noiseSeed &* 6364136223846793005 &+ 1442695040888963407
-            let white = (Double((noiseSeed >> 33) & 0xFFFF) / 32768.0) - 1.0
-            let cutoff = min(0.28, 0.03 + (t / duration) * 0.25)
-            lpState += cutoff * (white - lpState)
-            let whooshEnv = sin(min(1.0, t / 0.46) * .pi) * 0.14
-            sL += lpState * whooshEnv
-            sR += lpState * whooshEnv
-
-            // Sparkling ascending pentatonic chimes panned gently across stereo field
-            for (idx, freq) in sparkleFreqs.enumerated() {
-                let start = Double(idx) * 0.058
-                let length = 0.24
-                let local = t - start
-                guard local >= 0, local < length else { continue }
-                let norm = local / length
-                let env = min(1.0, local / 0.004) * exp(-norm * 5.2)
-                let tone = (sin(2.0 * .pi * freq * local) + 0.25 * sin(4.0 * .pi * freq * local)) * env * 0.26
-                let pan = 0.35 + (Double(idx) / Double(sparkleFreqs.count - 1)) * 0.30
-                sL += tone * (1.0 - pan) * 1.4
-                sR += tone * pan * 1.4
-            }
-
-            // Crisp warm pop right as particles release
-            let popStart = 0.42
-            let popLocal = t - popStart
-            if popLocal >= 0 && popLocal < 0.12 {
-                let norm = popLocal / 0.12
-                let popFreq = 920.0 + norm * 320.0
-                let popEnv = min(1.0, popLocal / 0.003) * exp(-norm * 7.0)
-                let pop = sin(2.0 * .pi * popFreq * popLocal) * popEnv * 0.32
-                sL += pop
-                sR += pop
-            }
-
-            left[i] = Float(max(-0.92, min(0.92, sL)))
-            right[i] = Float(max(-0.92, min(0.92, sR)))
+        let sourceFrameCount = AVAudioFrameCount(audioFile.length)
+        guard sourceFrameCount > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: audioFile.processingFormat, frameCapacity: sourceFrameCount)
+        else {
+            return nil
         }
-        return buffer
-    }
 
-    private func makeReceiptBuffer() -> AVAudioPCMBuffer {
-        let duration = 0.32
-        let frameCount = AVAudioFrameCount(duration * sampleRate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
-        buffer.frameLength = frameCount
-        let left = buffer.floatChannelData![0]
-        let right = buffer.floatChannelData![1]
-
-        var seed: UInt64 = 0xCAFEBABE12345678
-        for i in 0..<Int(frameCount) {
-            let t = Double(i) / sampleRate
-            seed = seed &* 2862933555777941757 &+ 3037000493
-            let noise = (Double((seed >> 33) & 0xFFFF) / 32768.0) - 1.0
-
-            // 6 rapid thermal ratchet ticks + crisp paper tear pop
-            let pulse = sin(2.0 * .pi * 24.0 * t) > 0.35 ? 1.0 : 0.0
-            let env = (t < 0.22) ? (pulse * 0.16) : 0.0
-            var sample = noise * env
-
-            if t >= 0.24 && t < 0.30 {
-                let local = (t - 0.24) / 0.06
-                sample += sin(2.0 * .pi * 1250.0 * (t - 0.24)) * exp(-local * 7.5) * 0.22
-            }
-
-            let val = Float(max(-0.9, min(0.9, sample)))
-            left[i] = val
-            right[i] = val
+        do {
+            try audioFile.read(into: buffer)
+            return buffer
+        } catch {
+            return nil
         }
-        return buffer
     }
 }

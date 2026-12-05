@@ -16,20 +16,28 @@ final class UnstuffCoreTests: XCTestCase {
         XCTAssertEqual(ChallengeRules.cumulativeQuota(mode: .classic30, throughDay: 30), 465)
     }
 
-    func testLegacyChallengeModeMigration() {
+    func testLegacyChallengeModeAndAccountabilityMigration() {
         XCTAssertEqual(ChallengeMode.fromStored("dailyTidy"), .dailyFive)
         XCTAssertEqual(ChallengeMode.fromStored("microZones"), .microZones)
         XCTAssertEqual(ChallengeMode.fromStored("classic30"), .classic30)
         XCTAssertEqual(ChallengeMode.fromStored("unknown"), .microZones)
+
+        XCTAssertEqual(AccountabilityStyle.allCases, [.appLock, .clutterTax])
+        XCTAssertEqual(AccountabilityStyle.fromStored("gentleStreak"), .clutterTax)
+        XCTAssertEqual(AccountabilityStyle.fromStored("appLock"), .appLock)
+        XCTAssertEqual(AccountabilityStyle.fromStored("clutterTax"), .clutterTax)
     }
 
-    func testMissionLibraryHas30DistinctMissionsAndSwapRotates() {
+    func testMissionLibraryHas30DistinctPhysicalMissionsAndSwapRotates() {
         XCTAssertEqual(MissionLibrary.allMissions.count, 30)
+        XCTAssertEqual(ItemCategory.allCases.count, 8)
         for day in 1...30 {
             let m = MissionLibrary.mission(forDay: day)
             XCTAssertEqual(m.dayNumber, day)
             XCTAssertFalse(m.title.isEmpty)
             XCTAssertFalse(m.actionPrompt.isEmpty)
+            XCTAssertFalse(m.title.lowercased().contains("digital"))
+            XCTAssertFalse(m.actionPrompt.lowercased().contains("screenshot"))
             XCTAssertGreaterThanOrEqual(m.estimatedMinutes, 2)
         }
         let d1 = MissionLibrary.mission(forDay: 1, swapOffset: 0)

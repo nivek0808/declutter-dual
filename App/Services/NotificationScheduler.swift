@@ -60,7 +60,7 @@ final class NotificationScheduler {
             hour: 23,
             minute: 30,
             title: "30 minutes left! ⏰",
-            body: "Quick save: delete 20 blurry photos or grab \(remainingToday) \(noun) from the junk drawer."
+            body: "Quick save: grab \(remainingToday) \(noun) from your nightstand or junk drawer before midnight."
         )
     }
 

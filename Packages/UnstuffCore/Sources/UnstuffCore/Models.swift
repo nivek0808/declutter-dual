@@ -55,31 +55,46 @@ public enum ChallengeMode: String, Codable, CaseIterable, Sendable, Identifiable
 }
 
 public enum AccountabilityStyle: String, Codable, CaseIterable, Sendable, Identifiable {
-    case gentleStreak
     case appLock
     case clutterTax
 
     public var id: String { rawValue }
 
+    /// Handles seamless migration from older stored values (e.g. "gentleStreak").
+    public static func fromStored(_ raw: String) -> AccountabilityStyle {
+        if raw == "gentleStreak" { return .clutterTax }
+        return AccountabilityStyle(rawValue: raw) ?? .appLock
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        self = Self.fromStored(raw)
+    }
+
     public var title: String {
         switch self {
-        case .gentleStreak: "Gentle Streak"
-        case .appLock: "App Lock"
+        case .appLock: "Lock Distracting Apps"
+        case .clutterTax: "Pay the Clutter Tax"
+        }
+    }
+
+    public var shortTitle: String {
+        switch self {
+        case .appLock: "Lock Apps"
         case .clutterTax: "Clutter Tax"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .gentleStreak: "Just Kip, your 30-day path, and warm daily celebrations — zero pressure."
-        case .appLock: "Pause distracting apps each morning until today's quick tidy is done."
-        case .clutterTax: "Optional self-stakes: only if you choose to skip a day, log a small receipt tax to keep your streak."
+        case .appLock: "Block TikTok & Instagram each morning until you tidy today's spot."
+        case .clutterTax: "Apps stay open. Skip a day? Pay a small self-tax. Stay on track and pay $0 extra."
         }
     }
 
     public var symbolName: String {
         switch self {
-        case .gentleStreak: "leaf.fill"
         case .appLock: "lock.shield.fill"
         case .clutterTax: "receipt.fill"
         }
@@ -135,9 +150,14 @@ public enum ItemCategory: String, Codable, CaseIterable, Sendable, Identifiable 
     case toys
     case decor
     case bathroom
-    case digital
 
     public var id: String { rawValue }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        self = ItemCategory(rawValue: raw) ?? .decor
+    }
 
     public var displayName: String {
         switch self {
@@ -149,7 +169,6 @@ public enum ItemCategory: String, Codable, CaseIterable, Sendable, Identifiable 
         case .toys: "Toys"
         case .decor: "Décor"
         case .bathroom: "Bathroom"
-        case .digital: "Digital"
         }
     }
 
@@ -163,7 +182,6 @@ public enum ItemCategory: String, Codable, CaseIterable, Sendable, Identifiable 
         case .toys: "teddybear.fill"
         case .decor: "lamp.table.fill"
         case .bathroom: "drop.fill"
-        case .digital: "iphone.gen3"
         }
     }
 }

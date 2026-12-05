@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UnstuffCore
 
-/// Zero-homework 10-second capture flow:
-/// Snap 1 proof photo (or tap Digital Done) -> Immediately swipe up to dissolve!
+/// Zero-homework 10-second physical capture flow:
+/// Snap 1 proof photo (or pick from Photos) -> Immediately swipe up to dissolve!
 /// On-device AI tags quietly in the background; optional details stay collapsed unless tapped.
 struct CaptureFlowView: View {
     let dayNumber: Int
@@ -27,8 +27,6 @@ struct CaptureFlowView: View {
     @State private var capturedImage: UIImage?
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showCamera = false
-    @State private var isDigitalMode = false
-    @State private var digitalNote = "Cleared digital clutter & screenshots"
 
     @State private var category: ItemCategory = .decor
     @State private var fate: ItemFate = .donated
@@ -40,7 +38,7 @@ struct CaptureFlowView: View {
     @State private var dragLook: CGSize = .zero
 
     private var hasReadyCard: Bool {
-        capturedImage != nil || isDigitalMode
+        capturedImage != nil
     }
 
     var body: some View {
@@ -91,7 +89,7 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Step 1: 1-Tap Source Picker
+    // MARK: - Step 1: 1-Tap Physical Proof Picker
 
     private var chooseSourceView: some View {
         VStack(spacing: 20) {
@@ -103,7 +101,7 @@ struct CaptureFlowView: View {
             if let m = mission, mode == .microZones {
                 KipSpeechBubble(text: "Today's 2-min spot: \(m.title)!")
             } else {
-                KipSpeechBubble(text: "One quick photo of your pile or spot — zero sorting required!")
+                KipSpeechBubble(text: "Snap 1 quick proof photo of the pile or spot you cleared!")
             }
 
             VStack(spacing: 14) {
@@ -125,29 +123,6 @@ struct CaptureFlowView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                }
-                .glassEffect(.regular.interactive(), in: Capsule())
-
-                Button {
-                    HapticsAndAudio.shared.playTap()
-                    isDigitalMode = true
-                    category = .digital
-                    fate = .trashed
-                    if let m = mission, m.suggestedCategory == .digital {
-                        digitalNote = m.title
-                    }
-                    Task {
-                        isTagging = true
-                        let tagged = await ItemTagger.shared.tagDigital(note: digitalNote)
-                        caption = tagged.caption
-                        isTagging = false
-                    }
-                } label: {
-                    Label("Done! Digital / Quick Win (No Photo)", systemImage: "checkmark.seal.fill")
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .foregroundStyle(UnstuffTheme.coral)
                 }
                 .glassEffect(.regular.interactive(), in: Capsule())
             }
@@ -177,21 +152,6 @@ struct CaptureFlowView: View {
                                     .frame(height: 215)
                                     .frame(maxWidth: .infinity)
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            } else {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .fill(UnstuffTheme.coralSoft)
-                                        .frame(height: 164)
-                                    VStack(spacing: 8) {
-                                        Image(systemName: mission?.symbolName ?? "sparkles")
-                                            .font(.system(size: 40, weight: .semibold))
-                                            .foregroundStyle(UnstuffTheme.coral)
-                                        TextField("Quick note (optional)", text: $digitalNote)
-                                            .font(.subheadline.weight(.medium))
-                                            .multilineTextAlignment(.center)
-                                            .padding(.horizontal, 16)
-                                    }
-                                }
                             }
 
                             HStack {
@@ -223,7 +183,7 @@ struct CaptureFlowView: View {
                         }
                     }
                 }
-                .frame(height: capturedImage != nil ? 316 : 265)
+                .frame(height: 316)
 
                 // Fast 1-tap Full Pile toggle for Daily 5 mode (so 1 group photo clears the whole day!)
                 if mode == .dailyFive {
@@ -388,7 +348,7 @@ struct CaptureFlowView: View {
         let dollars = Double(lootDollarText.replacingOccurrences(of: ",", with: ".")) ?? 0
         let lootCents = fate == .sold ? max(0, Int((dollars * 100).rounded())) : 0
         let thumbData = capturedImage.flatMap { PhotoProcessor.processForLocalArchive($0) }
-        let finalCaption = isDigitalMode ? digitalNote : (caption.isEmpty ? (mission?.title ?? "Unstuffed!") : caption)
+        let finalCaption = caption.isEmpty ? (mission?.title ?? "Unstuffed!") : caption
 
         onItemDissolved(
             quantity,
@@ -396,7 +356,7 @@ struct CaptureFlowView: View {
             fate,
             lootCents,
             finalCaption,
-            isDigitalMode,
+            false,
             thumbData
         )
         dismiss()

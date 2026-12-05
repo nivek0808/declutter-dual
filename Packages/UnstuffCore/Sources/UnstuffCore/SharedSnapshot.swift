@@ -75,7 +75,7 @@ public struct SharedSnapshot: Codable, Sendable, Equatable {
         daysCompleted: 3,
         skippedToday: false,
         mode: .microZones,
-        style: .gentleStreak,
+        style: .appLock,
         isAppLockShielded: false,
         preferredSkipTier: .tier2
     )

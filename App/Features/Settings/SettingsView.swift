@@ -285,7 +285,34 @@ struct SettingsView: View {
 
                 Divider()
 
-                Toggle("Sound Effects (Kip Chirps & Chimes)", isOn: $soundEngine.isEnabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Accountability Engine")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Switch anytime — Unstuff Pro covers both modes equally.")
+                        .font(.caption)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                    Picker("Accountability", selection: Binding(
+                        get: { profile.accountabilityStyle },
+                        set: {
+                            HapticsAndAudio.shared.playTap()
+                            profile.accountabilityStyle = $0
+                            try? modelContext.save()
+                            onStateMutated()
+                        }
+                    )) {
+                        ForEach(AccountabilityStyle.allCases) { style in
+                            Text(style.shortTitle).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Divider()
+
+                Toggle("Cozy Background Music", isOn: $soundEngine.musicEnabled)
+                    .tint(UnstuffTheme.coral)
+
+                Toggle("Sound Effects (Kip Pops & Chimes)", isOn: $soundEngine.isEnabled)
                     .tint(UnstuffTheme.coral)
                     .onChange(of: soundEngine.isEnabled) { _, on in
                         if on {
@@ -296,9 +323,9 @@ struct SettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Optional Skip Clutter Tax Tier")
+                    Text("Skip Clutter Tax Tier")
                         .font(.subheadline.weight(.semibold))
-                    Text("Only charged if you choose to skip a day to preserve your streak.")
+                    Text("Only charged if you skip a day to preserve your streak ($0 extra when on track).")
                         .font(.caption)
                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     Picker("Skip Tier", selection: Binding(

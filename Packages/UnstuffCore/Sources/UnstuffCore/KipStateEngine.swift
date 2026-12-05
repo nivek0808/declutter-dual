@@ -131,7 +131,7 @@ public struct KipStateEngine: Sendable {
             [
                 "Check the junk drawer. You know the one.",
                 "That tangled micro-USB cable counts, by the way.",
-                "Deleting 50 blurry screenshots counts as Digital!"
+                "One expired sauce bottle in the fridge is an instant win."
             ]
         case .celebrating:
             [

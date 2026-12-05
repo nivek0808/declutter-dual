@@ -2,66 +2,94 @@ import SwiftUI
 import UnstuffCore
 
 struct PaywallView: View {
+    var isOnboarding: Bool = false
+    var onFinished: (() -> Void)? = nil
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
 
     @State private var selectedPlan: String = StoreManager.ProductID.proAnnual
+    @State private var revealStage = 0
 
     var body: some View {
         NavigationStack {
             ZStack {
                 UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 22) {
-                        KipMascotView(shell: .liquidGlass, mood: .zen, size: 156, interactive: true)
-                            .padding(.top, 8)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        KipMascotView(shell: .liquidGlass, mood: .zen, size: 148, interactive: true, onTap: {
+                            HapticsAndAudio.shared.playKipBoop()
+                        })
+                        .padding(.top, 4)
+                        .opacity(revealStage >= 1 ? 1 : 0)
+                        .scaleEffect(revealStage >= 1 ? 1 : 0.90)
 
-                        VStack(spacing: 8) {
-                            Text("Unlock Kip's Glass Shell")
-                                .font(.system(.title, design: .rounded, weight: .bold))
+                        VStack(spacing: 6) {
+                            Text("Try Unstuff Pro Free for 7 Days")
+                                .font(.system(.title2, design: .rounded, weight: .heavy))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                                 .multilineTextAlignment(.center)
 
-                            Text("Go past Day 7, unlock all 5 shell evolutions, full Clutter Receipt insights, and unlimited seasons.")
+                            Text("One simple membership unlocks both App Lock & Clutter Tax modes, all 30 days, and Kip's Liquid Glass shell.")
                                 .font(.subheadline)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 .multilineTextAlignment(.center)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 10)
                         }
+                        .opacity(revealStage >= 1 ? 1 : 0)
+                        .offset(y: revealStage >= 1 ? 0 : 12)
 
-                        // Benefits card (solid content surface)
-                        SolidContentCard {
+                        // Clear 3-step trial timeline (Opal / Duolingo style)
+                        SolidContentCard(cornerRadius: 22, padding: 16) {
                             VStack(alignment: .leading, spacing: 12) {
-                                benefitRow(icon: "sparkles", text: "All 30 days & unlimited reset seasons")
-                                benefitRow(icon: "crown.fill", text: "Unlock all 5 Kip shells including Liquid Glass")
-                                benefitRow(icon: "receipt", text: "Full Clutter Receipt, Loot tracker & 9:16 Story exports")
-                                benefitRow(icon: "lock.shield.fill", text: "App Lock schedules & custom Skip Tax tiers")
+                                timelineRow(
+                                    icon: "checkmark.circle.fill",
+                                    color: UnstuffTheme.sage,
+                                    title: "Today · Free ($0)",
+                                    detail: "Unlock all 30 days, both accountability modes & Kip's shells."
+                                )
+                                timelineRow(
+                                    icon: "bell.badge.fill",
+                                    color: UnstuffTheme.coral,
+                                    title: "Day 5 · Friendly Heads-Up",
+                                    detail: "Plenty of time to decide — cancel in 2 taps anytime."
+                                )
+                                timelineRow(
+                                    icon: "sparkles",
+                                    color: UnstuffTheme.kraftDark,
+                                    title: "Day 7 · Trial Ends",
+                                    detail: "\(store.displayPrice(for: StoreManager.ProductID.proAnnual, fallback: "$19.99"))/yr ($1.66/mo) unless canceled."
+                                )
                             }
                         }
+                        .opacity(revealStage >= 2 ? 1 : 0)
+                        .offset(y: revealStage >= 2 ? 0 : 14)
 
-                        // Plan selector
-                        VStack(spacing: 12) {
+                        // Unified Plan Selector
+                        VStack(spacing: 10) {
                             planOption(
                                 id: StoreManager.ProductID.proAnnual,
                                 title: "Pro Annual",
-                                subtitle: "7-day free trial, then \(store.displayPrice(for: StoreManager.ProductID.proAnnual, fallback: "$29.99"))/yr",
+                                subtitle: "7-day free trial, then \(store.displayPrice(for: StoreManager.ProductID.proAnnual, fallback: "$19.99"))/yr",
                                 badge: "BEST VALUE"
-                            )
-                            planOption(
-                                id: StoreManager.ProductID.proLifetime,
-                                title: "Launch Lifetime",
-                                subtitle: "\(store.displayPrice(for: StoreManager.ProductID.proLifetime, fallback: "$29.99")) once — forever",
-                                badge: "LAUNCH DEAL"
                             )
                             planOption(
                                 id: StoreManager.ProductID.proMonthly,
                                 title: "Pro Monthly",
-                                subtitle: "\(store.displayPrice(for: StoreManager.ProductID.proMonthly, fallback: "$4.99"))/month",
+                                subtitle: "\(store.displayPrice(for: StoreManager.ProductID.proMonthly, fallback: "$1.99"))/month · cancel anytime",
                                 badge: nil
                             )
+                            planOption(
+                                id: StoreManager.ProductID.proLifetime,
+                                title: "Launch Lifetime",
+                                subtitle: "\(store.displayPrice(for: StoreManager.ProductID.proLifetime, fallback: "$29.99")) once — yours forever",
+                                badge: "LAUNCH DEAL"
+                            )
                         }
+                        .opacity(revealStage >= 3 ? 1 : 0)
+                        .offset(y: revealStage >= 3 ? 0 : 14)
 
                         if let err = store.lastErrorMessage {
                             Text(err)
@@ -70,32 +98,51 @@ struct PaywallView: View {
                                 .multilineTextAlignment(.center)
                         }
 
-                        Button {
-                            Task {
-                                let ok = await store.purchasePro(productID: selectedPlan)
-                                if ok {
-                                    HapticsAndAudio.shared.playSuccessChime()
-                                    dismiss()
+                        VStack(spacing: 10) {
+                            Button {
+                                Task {
+                                    let ok = await store.purchasePro(productID: selectedPlan)
+                                    if ok {
+                                        HapticsAndAudio.shared.playMilestoneFanfare(shellUpgraded: true)
+                                        finishFlow()
+                                    }
                                 }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if store.isPurchasing {
-                                    ProgressView().tint(.white)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if store.isPurchasing {
+                                        ProgressView().tint(.white)
+                                    }
+                                    Text(selectedPlan == StoreManager.ProductID.proAnnual ? "Start 7-Day Free Trial" : "Unlock Unstuff Pro")
+                                        .font(.system(.headline, design: .rounded, weight: .bold))
                                 }
-                                Text(selectedPlan == StoreManager.ProductID.proAnnual ? "Start 7-Day Free Trial" : "Unlock Unstuff Pro")
-                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .foregroundStyle(.white)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .foregroundStyle(.white)
-                        }
-                        .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
-                        .disabled(store.isPurchasing)
+                            .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                            .disabled(store.isPurchasing)
 
-                        HStack(spacing: 18) {
+                            if isOnboarding {
+                                Button("Continue Free (Days 1–7)") {
+                                    HapticsAndAudio.shared.playTap()
+                                    finishFlow()
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                .padding(.vertical, 4)
+                            }
+                        }
+                        .opacity(revealStage >= 4 ? 1 : 0)
+                        .offset(y: revealStage >= 4 ? 0 : 10)
+
+                        HStack(spacing: 16) {
                             Button("Restore Purchases") {
-                                Task { await store.restorePurchases() }
+                                Task {
+                                    await store.restorePurchases()
+                                    if store.isPro {
+                                        finishFlow()
+                                    }
+                                }
                             }
                             Text("·")
                             Link("Terms", destination: URL(string: "https://nivek0808.github.io/declutter-dual/terms.html")!)
@@ -112,26 +159,51 @@ struct PaywallView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        dismiss()
+                        HapticsAndAudio.shared.playTap()
+                        finishFlow()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.semibold))
                     }
                 }
             }
+            .task {
+                revealStage = 0
+                for stage in 1...4 {
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {
+                        revealStage = stage
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+            }
         }
     }
 
-    private func benefitRow(icon: String, text: String) -> some View {
-        HStack(spacing: 12) {
+    private func finishFlow() {
+        if let onFinished {
+            onFinished()
+        } else {
+            dismiss()
+        }
+    }
+
+    private func timelineRow(icon: String, color: Color, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(UnstuffTheme.coral)
+                .font(.body.weight(.bold))
+                .foregroundStyle(color)
                 .frame(width: 24)
-            Text(text)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-            Spacer()
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -165,7 +237,7 @@ struct PaywallView: View {
                     .font(.title3)
                     .foregroundStyle(isSelected ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme).opacity(0.4))
             }
-            .padding(16)
+            .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(UnstuffTheme.cardSurface(for: colorScheme))

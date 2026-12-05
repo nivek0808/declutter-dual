@@ -40,7 +40,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Unstuff uses your camera to photograph items you are letting go of. Photos stay 100% on your device with location metadata stripped.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Unstuff lets you pick a photo of an item or screenshot of digital clutter you are letting go of.</string>
+	<string>Unstuff lets you pick a photo of an item or cleared space you are decluttering.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

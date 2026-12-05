@@ -24,11 +24,6 @@ actor ItemTagger {
         return ItemTagResult(category: category, caption: caption)
     }
 
-    func tagDigital(note: String = "digital clutter") async -> ItemTagResult {
-        let caption = await generateFarewellCaption(label: note, category: .digital)
-        return ItemTagResult(category: .digital, caption: caption)
-    }
-
     private func classifyWithVision(image: UIImage) -> [String] {
         guard let cgImage = image.cgImage else { return [] }
         let request = VNClassifyImageRequest()
@@ -68,9 +63,6 @@ actor ItemTagger {
         }
         if containsAny(joined, ["shampoo", "soap", "lotion", "cosmetic", "toothbrush", "towel", "perfume", "makeup", "skincare", "bathroom", "mirror"]) {
             return .bathroom
-        }
-        if containsAny(joined, ["screen", "screenshot", "app", "monitor"]) {
-            return .digital
         }
         return .decor
     }
@@ -116,7 +108,6 @@ actor ItemTagger {
         case .toys: "Ready for new adventures."
         case .decor: "Instant visual breathing room."
         case .bathroom: "Countertop finally sparkles."
-        case .digital: "Digital fog cleared out."
         }
     }
 }

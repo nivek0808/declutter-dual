@@ -4,6 +4,7 @@ import UnstuffCore
 
 @main
 struct UnstuffApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var deepLinkAction: UnstuffDeepLink?
 
     var body: some Scene {
@@ -12,8 +13,14 @@ struct UnstuffApp: App {
                 .onOpenURL { url in
                     deepLinkAction = UnstuffDeepLink.parse(url)
                 }
+                .onAppear {
+                    SoundEngine.shared.handleScenePhase(.active)
+                }
         }
         .modelContainer(for: [UserProfile.self, DeclutteredItem.self, SkipEvent.self])
+        .onChange(of: scenePhase) { _, newPhase in
+            SoundEngine.shared.handleScenePhase(newPhase)
+        }
     }
 }
 

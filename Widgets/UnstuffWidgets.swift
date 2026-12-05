@@ -49,61 +49,42 @@ struct UnstuffProvider: TimelineProvider {
     }
 }
 
-// MARK: - Compact Vector Kip Badge for Widgets & Dynamic Island
+// MARK: - Crisp Duolingo Kip Sprite for Widgets & Dynamic Island
 
 private struct WidgetKipGlyph: View {
     let mood: KipMood
     let shell: KipShellStage
-    var size: CGFloat = 46
+    var size: CGFloat = 52
 
-    private let coral = Color(red: 0.949, green: 0.392, blue: 0.286)
-    private let kraft = Color(red: 0.816, green: 0.620, blue: 0.435)
+    private var assetName: String {
+        switch mood {
+        case .celebrating:
+            return "kip_celebrate"
+        case .guilty:
+            return "kip_guilty_melt"
+        case .suspicious:
+            return shell == .movingBox ? "kip_box_sideeye" : shellAssetName
+        case .eager, .zen:
+            return shellAssetName
+        }
+    }
+
+    private var shellAssetName: String {
+        switch shell {
+        case .movingBox: "kip_box_eager"
+        case .shoebox: "kip_shell_shoebox"
+        case .wovenBasket: "kip_shell_basket"
+        case .terracottaBowl: "kip_shell_ceramic"
+        case .liquidGlass: "kip_shell_glass"
+        }
+    }
 
     var body: some View {
-        Canvas { ctx, s in
-            let w = s.width
-            let h = s.height
-            let cx = w * 0.5
-            let cy = h * 0.56
-
-            // Shell / box backdrop
-            let boxRect = CGRect(x: cx - w * 0.36, y: cy - h * 0.14, width: w * 0.72, height: h * 0.46)
-            if mood == .guilty {
-                ctx.fill(Path(roundedRect: boxRect, cornerRadius: w * 0.10), with: .color(Color(red: 0.16, green: 0.17, blue: 0.20)))
-            } else if shell == .liquidGlass {
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: cx - w * 0.38, y: cy - h * 0.34, width: w * 0.76, height: h * 0.62)),
-                    with: .linearGradient(
-                        Gradient(colors: [Color.cyan.opacity(0.55), Color.purple.opacity(0.35), Color.white.opacity(0.8)]),
-                        startPoint: .zero,
-                        endPoint: CGPoint(x: w, y: h)
-                    )
-                )
-            } else {
-                ctx.fill(Path(roundedRect: boxRect, cornerRadius: w * 0.08), with: .color(kraft))
-            }
-
-            // Kip coral dome peeking out
-            let headRect = CGRect(x: cx - w * 0.26, y: cy - h * 0.24, width: w * 0.52, height: h * 0.36)
-            ctx.fill(Path(ellipseIn: headRect), with: .color(coral))
-
-            // Expressive eyes
-            let eyeR = w * 0.10
-            let eyeY = cy - h * 0.20
-            for dx in [-w * 0.12, w * 0.12] {
-                let eRect = CGRect(x: cx + dx - eyeR, y: eyeY - eyeR, width: eyeR * 2, height: eyeR * 2)
-                ctx.fill(Path(ellipseIn: eRect), with: .color(.white))
-                let pR = eyeR * 0.56
-                let shift: CGFloat = mood == .suspicious ? eyeR * 0.25 : 0
-                let pRect = CGRect(x: cx + dx + shift - pR, y: eyeY - pR, width: pR * 2, height: pR * 2)
-                ctx.fill(Path(ellipseIn: pRect), with: .color(.black))
-                if mood == .suspicious {
-                    let lid = CGRect(x: eRect.minX, y: eRect.minY, width: eRect.width, height: eRect.height * 0.45)
-                    ctx.fill(Path(lid), with: .color(coral))
-                }
-            }
-        }
-        .frame(width: size, height: size)
+        Image(assetName)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
     }
 }
 

@@ -3,14 +3,14 @@ import SwiftUI
 import UIKit
 import UnstuffCore
 
-/// Zero-homework 10-second physical capture flow:
-/// Snap 1 proof photo (or pick from Photos) -> Immediately swipe up to dissolve!
+/// Photo-first 10-second declutter logging flow:
+/// Snap 1 quick proof photo -> optionally edit 1-line "What did you clear?" -> Swipe up (or tap) to dissolve with 120Hz particles!
 /// On-device AI tags quietly in the background; optional details stay collapsed unless tapped.
 struct CaptureFlowView: View {
     let dayNumber: Int
     let mode: ChallengeMode
     let remainingToday: Int
-    let mission: DailyMission?
+    let activeIdea: DailyMission?
     var beforeImage: UIImage? = nil
     let onItemDissolved: (
         _ quantity: Int,
@@ -34,9 +34,11 @@ struct CaptureFlowView: View {
     @State private var quantity: Int = 1
     @State private var lootDollarText: String = ""
     @State private var caption: String = ""
+    @State private var userEditedCaption = false
     @State private var isTagging = false
     @State private var showOptionalDetails = false
     @State private var dragLook: CGSize = .zero
+    @State private var dissolveTriggerPulse = 0
 
     private var hasReadyCard: Bool {
         capturedImage != nil
@@ -53,7 +55,7 @@ struct CaptureFlowView: View {
                     quickDissolveView
                 }
             }
-            .navigationTitle(hasReadyCard ? "Swipe Up to Dissolve" : "Snap Your After Photo")
+            .navigationTitle(hasReadyCard ? "Describe & Dissolve" : "Log Today's Win")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -64,9 +66,9 @@ struct CaptureFlowView: View {
                 }
             }
             .onAppear {
-                if let m = mission {
-                    category = m.suggestedCategory
-                    caption = m.title
+                if let idea = activeIdea {
+                    category = idea.suggestedCategory
+                    caption = idea.title
                 }
                 if mode == .dailyFive && remainingToday >= 5 {
                     quantity = 5
@@ -90,7 +92,7 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Step 1: 1-Tap Physical Proof Picker
+    // MARK: - Step 1: Photo-First Proof Picker
 
     private var chooseSourceView: some View {
         VStack(spacing: 20) {
@@ -99,10 +101,10 @@ struct CaptureFlowView: View {
             })
             .padding(.top, 8)
 
-            if let m = mission {
-                KipSpeechBubble(text: "All done with “\(m.title)”? Snap a quick after photo!")
+            if let idea = activeIdea {
+                KipSpeechBubble(text: "Done with “\(idea.title)”? Snap your quick proof photo!")
             } else {
-                KipSpeechBubble(text: "Snap 1 quick proof photo of the pile or clean spot!")
+                KipSpeechBubble(text: "Snap a quick photo of what you cleared or are letting go of!")
             }
 
             VStack(spacing: 14) {
@@ -110,7 +112,7 @@ struct CaptureFlowView: View {
                     HapticsAndAudio.shared.playTap()
                     showCamera = true
                 } label: {
-                    Label(beforeImage != nil ? "Snap Clean After Photo" : "Snap Quick Proof Photo", systemImage: "camera.fill")
+                    Label(beforeImage != nil ? "Snap Clean After Photo" : "Snap Proof Photo", systemImage: "camera.fill")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 17)
@@ -133,12 +135,13 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Step 2: Instant Swipe-to-Dissolve (with Before -> After split when scanned!)
+    // MARK: - Step 2: Editable Description + 120Hz Dissolve Card
 
     private var quickDissolveView: some View {
         ScrollView {
             VStack(spacing: 16) {
                 DissolveCardView(
+                    externalTriggerPulse: dissolveTriggerPulse,
                     onDragChanged: { dragLook = $0 },
                     onDissolveCompleted: {
                         commitAndDismiss()
@@ -153,25 +156,29 @@ struct CaptureFlowView: View {
                                     Image(uiImage: afterImg)
                                         .resizable()
                                         .scaledToFill()
-                                        .frame(height: 215)
+                                        .frame(height: 210)
                                         .frame(maxWidth: .infinity)
                                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 }
                             }
 
-                            HStack {
-                                if isTagging {
-                                    ProgressView().scaleEffect(0.8)
-                                    Text("Kip is admiring your work...")
-                                        .font(.footnote)
-                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                                } else {
-                                    Text(caption.isEmpty ? "Ready to dissolve!" : "“\(caption)”")
-                                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                                        .lineLimit(1)
+                            HStack(spacing: 8) {
+                                Image(systemName: "pencil")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.coral)
+                                TextField(
+                                    isTagging ? "Kip is spotting what you cleared..." : "What did you clear? (e.g., Old cords)",
+                                    text: $caption
+                                )
+                                .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                .submitLabel(.done)
+                                .onChange(of: caption) { _, newValue in
+                                    if !isTagging && !newValue.isEmpty {
+                                        userEditedCaption = true
+                                    }
                                 }
-                                Spacer()
+
                                 if mode != .microZones {
                                     Text("×\(quantity)")
                                         .font(.caption.weight(.heavy))
@@ -181,6 +188,9 @@ struct CaptureFlowView: View {
                                         .foregroundStyle(UnstuffTheme.coral)
                                 }
                             }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(UnstuffTheme.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                             Label("Swipe card upward to dissolve", systemImage: "arrow.up.circle.fill")
                                 .font(.footnote.weight(.bold))
@@ -188,9 +198,9 @@ struct CaptureFlowView: View {
                         }
                     }
                 }
-                .frame(height: 316)
+                .frame(height: 334)
 
-                // Fast 1-tap Full Pile toggle for Daily 5 mode (so 1 group photo clears the whole day!)
+                // Fast 1-tap Full Pile toggle for Daily 5 mode
                 if mode == .dailyFive {
                     HStack(spacing: 10) {
                         Button {
@@ -221,12 +231,11 @@ struct CaptureFlowView: View {
                     }
                 }
 
-                // Accessible tap-to-dissolve button (always available without opening optional details)
+                // Accessible tap-to-dissolve button — triggers the EXACT same 120Hz particle burst!
                 Button {
-                    HapticsAndAudio.shared.playDissolveBurst()
-                    commitAndDismiss()
+                    dissolveTriggerPulse += 1
                 } label: {
-                    Text(mode == .microZones ? "Complete Today's Mission" : "Dissolve (\(quantity) \(quantity == 1 ? "Item" : "Items"))")
+                    Text(mode == .microZones ? "Dissolve & Log Today's Win" : "Dissolve (\(quantity) \(quantity == 1 ? "Item" : "Items"))")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -325,7 +334,7 @@ struct CaptureFlowView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "tag.fill")
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                            Text("Add details or $ earned (optional)")
+                            Text("Add category or $ earned (optional)")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                         }
@@ -346,7 +355,7 @@ struct CaptureFlowView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 215)
+                        .frame(height: 210)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Text("BEFORE")
@@ -363,7 +372,7 @@ struct CaptureFlowView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 215)
+                        .frame(height: 210)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Text("AFTER")
@@ -391,7 +400,9 @@ struct CaptureFlowView: View {
         Task {
             let result = await ItemTagger.shared.tag(image: image)
             category = result.category
-            caption = result.caption
+            if !userEditedCaption && activeIdea == nil {
+                caption = result.caption
+            }
             isTagging = false
         }
     }
@@ -400,7 +411,8 @@ struct CaptureFlowView: View {
         let dollars = Double(lootDollarText.replacingOccurrences(of: ",", with: ".")) ?? 0
         let lootCents = fate == .sold ? max(0, Int((dollars * 100).rounded())) : 0
         let thumbData = capturedImage.flatMap { PhotoProcessor.processForLocalArchive($0) }
-        let finalCaption = caption.isEmpty ? (mission?.title ?? "Unstuffed!") : caption
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalCaption = trimmed.isEmpty ? (activeIdea?.title ?? "Cleared clutter!") : trimmed
 
         onItemDissolved(
             quantity,

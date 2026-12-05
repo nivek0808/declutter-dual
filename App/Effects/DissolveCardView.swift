@@ -3,6 +3,7 @@ import SwiftUI
 /// Interactive swipe-up-to-unstuff card wrapper powered by a 120Hz hardware-accelerated
 /// SwiftUI Canvas particle dispersion burst (with full Reduce Motion fallback & Kip eye-tracking hook).
 struct DissolveCardView<Content: View>: View {
+    var externalTriggerPulse: Int = 0
     let onDragChanged: (CGSize) -> Void
     let onDissolveCompleted: () -> Void
     @ViewBuilder let content: () -> Content
@@ -82,6 +83,11 @@ struct DissolveCardView<Content: View>: View {
                         }
                     }
             )
+        }
+        .onChange(of: externalTriggerPulse) { _, newValue in
+            if newValue > 0 {
+                triggerDissolve()
+            }
         }
     }
 

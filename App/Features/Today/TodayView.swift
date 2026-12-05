@@ -3,9 +3,8 @@ import SwiftUI
 import UIKit
 import UnstuffCore
 
-/// Calm, single-screen Today homepage:
-/// Kip + reactive speech bubble + Today's 1 Spot (with Swap & "Where Do I Start?" AI Room Scan) + primary CTA.
-/// The 30-day winding timeline now lives cleanly on its own dedicated Path tab.
+/// Calm, freeform single-screen Today homepage:
+/// Kip + open-ended "Log Today's Win" card + optional "Can't decide? Get Inspiration" helper.
 struct TodayView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
@@ -25,8 +24,8 @@ struct TodayView: View {
     @State private var customTapQuip: String?
     @State private var tapSeed = 0
     @State private var celebrationEvent: CelebrationPayload?
-    @State private var showRoomScan = false
-    @State private var activeScannedRecord: ActiveScannedMission?
+    @State private var showInspiration = false
+    @State private var activeIdeaRecord: ActiveScannedMission?
     @State private var activeBeforeImage: UIImage?
 
     private struct CelebrationPayload: Identifiable {
@@ -47,11 +46,8 @@ struct TodayView: View {
         ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNumber, dailyTidyGoal: profile.dailyTidyGoal)
     }
 
-    private var todaysMission: DailyMission {
-        if let activeScannedRecord {
-            return activeScannedRecord.toDailyMission(dayNumber: dayNumber)
-        }
-        return MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
+    private var activeIdea: DailyMission? {
+        activeIdeaRecord?.toDailyMission(dayNumber: dayNumber)
     }
 
     private var itemsByDay: [Int: [DeclutteredItem]] {
@@ -124,7 +120,7 @@ struct TodayView: View {
                     VStack(spacing: 16) {
                         compactTopStatus
                         kipHeroStage
-                        todaysMissionCard
+                        todaysActivityCard
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
@@ -138,7 +134,7 @@ struct TodayView: View {
             .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
-                loadActiveScannedMission()
+                loadActiveIdea()
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -176,7 +172,7 @@ struct TodayView: View {
                     dayNumber: dayNumber,
                     mode: profile.challengeMode,
                     remainingToday: max(1, remainingToday),
-                    mission: (profile.challengeMode == .microZones || activeScannedRecord != nil) ? todaysMission : nil,
+                    activeIdea: activeIdea,
                     beforeImage: activeBeforeImage
                 ) { qty, cat, fate, loot, caption, isDigital, thumb in
                     insertItem(
@@ -190,12 +186,26 @@ struct TodayView: View {
                     )
                 }
             }
-            .sheet(isPresented: $showRoomScan) {
-                RoomScanSheet(
+            .sheet(isPresented: $showInspiration) {
+                InspirationSheet(
+                    dayNumber: dayNumber,
                     isPro: store.isPro,
-                    onSelectTask: { task, beforeImg in
+                    onPickIdea: { idea in
+                        let task = RoomScanTask(
+                            title: idea.title,
+                            action: idea.actionPrompt,
+                            estimatedMinutes: idea.estimatedMinutes,
+                            category: idea.suggestedCategory,
+                            symbolName: idea.symbolName
+                        )
+                        ActiveScannedMissionStore.clear()
+                        ActiveScannedMissionStore.save(task: task, beforeImage: nil, dayKey: todayKey)
+                        loadActiveIdea()
+                        customTapQuip = "Love it! Clear “\(idea.title)” and tap below when you're done!"
+                    },
+                    onPickScannedTask: { task, beforeImg in
                         ActiveScannedMissionStore.save(task: task, beforeImage: beforeImg, dayKey: todayKey)
-                        loadActiveScannedMission()
+                        loadActiveIdea()
                         customTapQuip = "Awesome pick! Go clear “\(task.title)” — tap below when you're done!"
                         HapticsAndAudio.shared.playKipBoop()
                     },
@@ -225,14 +235,18 @@ struct TodayView: View {
                     currentShell: event.currentShell,
                     upgradedShell: event.upgradedShell,
                     nextShell: event.nextShell,
-                    daysUntilNextShell: event.daysUntilNextShell
+                    daysUntilNextShell: event.daysUntilNextShell,
+                    isPro: store.isPro,
+                    onRequestPro: {
+                        showPaywall = true
+                    }
                 )
             }
         }
     }
 
-    private func loadActiveScannedMission() {
-        activeScannedRecord = ActiveScannedMissionStore.load(forDayKey: todayKey)
+    private func loadActiveIdea() {
+        activeIdeaRecord = ActiveScannedMissionStore.load(forDayKey: todayKey)
         activeBeforeImage = ActiveScannedMissionStore.loadBeforeImage(forDayKey: todayKey)
     }
 
@@ -264,7 +278,7 @@ struct TodayView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.shield.fill")
                             .font(.caption.weight(.bold))
-                        Text("\(screenTime.selectedAppCount) \(screenTime.selectedAppCount == 1 ? "app" : "apps") locked · Clear today's spot to unlock")
+                        Text("\(screenTime.selectedAppCount) \(screenTime.selectedAppCount == 1 ? "app" : "apps") locked · Log today's win to unlock")
                             .font(.caption.weight(.bold))
                     }
                     .padding(.horizontal, 12)
@@ -291,9 +305,9 @@ struct TodayView: View {
         }
     }
 
-    // MARK: - Compact Today's Spot Card (+ "Where Do I Start?" AI Room Scan)
+    // MARK: - Freeform Activity Card (+ Optional "Need Inspiration?")
 
-    private var todaysMissionCard: some View {
+    private var todaysActivityCard: some View {
         let ratio = min(1.0, Double(completedToday) / Double(max(1, quotaToday)))
         return SolidContentCard(cornerRadius: 24, padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
@@ -334,8 +348,12 @@ struct TodayView: View {
                                 Image(systemName: "checkmark")
                                     .font(.title3.weight(.black))
                                     .foregroundStyle(UnstuffTheme.sage)
+                            } else if let idea = activeIdea {
+                                Image(systemName: idea.symbolName)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.coral)
                             } else if profile.challengeMode == .microZones {
-                                Image(systemName: todaysMission.symbolName)
+                                Image(systemName: "sparkles")
                                     .font(.title3.weight(.bold))
                                     .foregroundStyle(UnstuffTheme.coral)
                             } else {
@@ -362,49 +380,51 @@ struct TodayView: View {
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                         } else if remainingToday == 0 {
-                            Text("Today's Spot Cleared!")
+                            Text("Today's Win Logged!")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.sage)
-                            Text("Kip is thrilled. Check your 30-Day Path tab or log a bonus win anytime.")
+                            Text("Kip is thrilled. View your 30-Day Path or log a bonus win anytime.")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                        } else if profile.challengeMode == .microZones || activeScannedRecord != nil {
+                        } else if let idea = activeIdea {
                             HStack(spacing: 6) {
-                                Text(activeScannedRecord != nil ? "ACTIVE AI PICK · ~2 MIN" : "TODAY'S ~\(todaysMission.estimatedMinutes) MIN SPOT")
+                                Text("INSPIRATION PICK · ~\(idea.estimatedMinutes) MIN")
                                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                                     .foregroundStyle(UnstuffTheme.coral)
                                 Spacer()
                                 Button {
                                     HapticsAndAudio.shared.playTap()
-                                    if activeScannedRecord != nil {
-                                        ActiveScannedMissionStore.clear()
-                                        loadActiveScannedMission()
-                                    } else {
-                                        profile.missionSwapOffset += 1
-                                        try? modelContext.save()
-                                    }
+                                    ActiveScannedMissionStore.clear()
+                                    loadActiveIdea()
                                 } label: {
-                                    Label(activeScannedRecord != nil ? "Reset" : "Swap", systemImage: "arrow.triangle.2.circlepath")
+                                    Image(systemName: "xmark")
                                         .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(UnstuffTheme.canvas(for: colorScheme), in: Capsule())
-                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                        .padding(6)
+                                        .background(UnstuffTheme.canvas(for: colorScheme), in: Circle())
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Clear inspiration pick")
                             }
-                            Text(todaysMission.title)
+                            Text(idea.title)
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                            Text(todaysMission.actionPrompt)
+                            Text(idea.actionPrompt)
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Tidy this spot first, then tap below to snap your after photo.")
+                            Text("Tidy this spot first, then tap below to snap your proof photo.")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(UnstuffTheme.sage)
                                 .padding(.top, 2)
+                        } else if profile.challengeMode == .microZones {
+                            Text("Clear anything in your space")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            Text("Tidy one small spot or grab items you're ready to let go of, then snap a quick proof photo.")
+                                .font(.footnote)
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text("\(remainingToday) \(remainingToday == 1 ? "item" : "items") left today")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
@@ -419,22 +439,22 @@ struct TodayView: View {
                     Spacer(minLength: 0)
                 }
 
-                // "Where Do I Start?" AI Room Scan quick chip (1 free/week, unlimited Pro)
+                // Optional Inspiration Helper (Quick 2-Min Ideas + AI Room Scan)
                 if remainingToday > 0 && !skippedToday {
                     Divider()
                     Button {
                         HapticsAndAudio.shared.playTap()
-                        showRoomScan = true
+                        showInspiration = true
                     } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: "camera.viewfinder")
+                            Image(systemName: "lightbulb.fill")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(UnstuffTheme.coral)
-                            Text(activeScannedRecord != nil ? "Scan a different messy spot" : "Overwhelmed? Scan a messy spot")
+                            Text(activeIdea != nil ? "Try a different idea or AI scan" : "Can't decide? Get Inspiration")
                                 .font(.system(.footnote, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             Spacer()
-                            Text(store.isPro ? "AI COACH" : (RoomScannerService.shared.canScan(isPro: false) ? "1 FREE" : "PRO"))
+                            Text("IDEAS · AI")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
@@ -493,9 +513,10 @@ struct TodayView: View {
         if remainingToday == 0 {
             return "Log Bonus Win"
         }
-        return (profile.challengeMode == .microZones || activeScannedRecord != nil)
-            ? "I'm Done — Snap Proof"
-            : "Log Cleared Item"
+        if activeIdea != nil {
+            return "I'm Done — Snap Proof"
+        }
+        return profile.challengeMode == .microZones ? "Log Today's Win" : "Log Cleared Item"
     }
 
     // MARK: - Mutations
@@ -528,7 +549,7 @@ struct TodayView: View {
         try? modelContext.save()
 
         ActiveScannedMissionStore.clear()
-        loadActiveScannedMission()
+        loadActiveIdea()
         customTapQuip = nil
         justDissolved = true
         celebrationPulse += 1

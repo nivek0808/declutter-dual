@@ -140,4 +140,44 @@ final class UnstuffCoreTests: XCTestCase {
         XCTAssertEqual(summary.topCategory, .clothes)
         XCTAssertEqual(ReceiptSummary.formatCurrency(cents: summary.netFinancialDeltaCents), "$40.01")
     }
+
+    func testSharedSnapshotMidnightRolloverProjection() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let day1Evening = cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 21, minute: 0))!
+        let day2Morning = cal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 8, minute: 0))!
+        let day4Morning = cal.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8, minute: 0))!
+
+        let completedDay1 = SharedSnapshot(
+            updatedAt: day1Evening,
+            dayNumber: 1,
+            completedToday: 1,
+            quotaToday: 1,
+            totalItemsDissolved: 1,
+            totalLootCents: 0,
+            totalSkipTaxCents: 0,
+            streakCount: 1,
+            daysCompleted: 1,
+            skippedToday: false,
+            mode: .microZones,
+            style: .clutterTax,
+            isAppLockShielded: false,
+            preferredSkipTier: .tier2
+        )
+
+        // Same day stays unchanged
+        XCTAssertEqual(completedDay1.projected(for: day1Evening, calendar: cal).completedToday, 1)
+
+        // Next morning rolls to Day 2 with fresh quota and streak intact
+        let nextDay = completedDay1.projected(for: day2Morning, calendar: cal)
+        XCTAssertEqual(nextDay.dayNumber, 2)
+        XCTAssertEqual(nextDay.completedToday, 0)
+        XCTAssertFalse(nextDay.isQuotaMet)
+        XCTAssertEqual(nextDay.streakCount, 1)
+
+        // Missing multiple days resets projected streak cleanly
+        let skippedMultiple = completedDay1.projected(for: day4Morning, calendar: cal)
+        XCTAssertEqual(skippedMultiple.dayNumber, 4)
+        XCTAssertEqual(skippedMultiple.streakCount, 0)
+    }
 }

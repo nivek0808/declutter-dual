@@ -11,6 +11,8 @@ struct DayCelebrationSheet: View {
     let upgradedShell: KipShellStage?
     let nextShell: KipShellStage?
     let daysUntilNextShell: Int?
+    var isPro: Bool = true
+    var onRequestPro: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -26,6 +28,10 @@ struct DayCelebrationSheet: View {
         )
     }
 
+    private var shouldShowProBridge: Bool {
+        !isPro && (streakCount == 1 || streakCount == 3 || streakCount >= 5 || upgradedShell != nil)
+    }
+
     var body: some View {
         ZStack {
             UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
@@ -36,13 +42,13 @@ struct DayCelebrationSheet: View {
                     .allowsHitTesting(false)
             }
 
-            VStack(spacing: 20) {
-                Spacer(minLength: 10)
+            VStack(spacing: 18) {
+                Spacer(minLength: 6)
 
                 KipMascotView(
                     shell: upgradedShell ?? currentShell,
                     mood: .celebrating,
-                    size: 210,
+                    size: 196,
                     celebrationPulse: pulse,
                     onTap: {
                         HapticsAndAudio.shared.playKipBoop()
@@ -80,7 +86,39 @@ struct DayCelebrationSheet: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(UnstuffTheme.sage)
 
-                Spacer(minLength: 10)
+                if shouldShowProBridge, let onRequestPro {
+                    Button {
+                        HapticsAndAudio.shared.playTap()
+                        dismiss()
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(280))
+                            onRequestPro()
+                        }
+                    } label: {
+                        SolidContentCard(cornerRadius: 18, padding: 13) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "lock.shield.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(UnstuffTheme.coral)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Keep this momentum tomorrow")
+                                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    Text("Lock distracting apps & unlock Liquid Glass — 7 days free")
+                                        .font(.caption2)
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.coral)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 6)
 
                 Button {
                     HapticsAndAudio.shared.playTap()

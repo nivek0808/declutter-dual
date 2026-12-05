@@ -26,13 +26,30 @@ final class NotificationScheduler {
         center.removeAllPendingNotificationRequests()
         guard enabled else { return }
 
-        // Morning nudge for tomorrow (9:00 AM)
+        // Morning nudge every day (9:00 AM)
         scheduleCalendarNotification(
             id: "unstuff.morning",
             hour: 9,
             minute: 0,
             title: "Kip is awake 🦀",
-            body: "New day, lighter shell. Open Unstuff and see today's quota."
+            body: "Fresh day, lighter space. 2 minutes keeps your momentum rolling."
+        )
+
+        // Next-day fallback evening nudges so users who forget to open the app tomorrow still get streak savers!
+        scheduleTomorrowReminder(
+            id: "unstuff.tomorrow.1930",
+            hour: 19,
+            minute: 30,
+            title: "Kip is peeking out of his box 🦀",
+            body: "2 minutes to clear one tiny spot keeps your streak alive before midnight."
+        )
+
+        scheduleTomorrowReminder(
+            id: "unstuff.tomorrow.2230",
+            hour: 22,
+            minute: 30,
+            title: "90 minutes left today ⏰",
+            body: "Grab one quick thing you don't need — snap a 10-second proof photo to save your streak."
         )
 
         // Escalating evening nudges if items still remain today
@@ -44,7 +61,7 @@ final class NotificationScheduler {
             hour: 19,
             minute: 0,
             title: "Day \(dayNumber): \(remainingToday) \(noun) left",
-            body: "Kip is giving you the side-eye. Snap \(remainingToday) \(noun) before midnight."
+            body: "Kip is giving you the side-eye. Clear \(remainingToday) \(noun) before midnight."
         )
 
         scheduleTodayReminder(
@@ -52,7 +69,7 @@ final class NotificationScheduler {
             hour: 22,
             minute: 0,
             title: "2 hours left before midnight",
-            body: "Unstuff \(remainingToday) \(noun) now — or prepare to pay the \(skipTier.shortPrice) Clutter Tax."
+            body: "Unstuff \(remainingToday) \(noun) now — or prepare to pay your \(skipTier.shortPrice) Clutter Tax."
         )
 
         scheduleTodayReminder(
@@ -62,6 +79,33 @@ final class NotificationScheduler {
             title: "30 minutes left! ⏰",
             body: "Quick save: grab \(remainingToday) \(noun) from your nightstand or junk drawer before midnight."
         )
+    }
+
+    private func scheduleTomorrowReminder(
+        id: String,
+        hour: Int,
+        minute: Int,
+        title: String,
+        body: String
+    ) {
+        let cal = Calendar.current
+        guard let tomorrow = cal.date(byAdding: .day, value: 1, to: Date()) else { return }
+        var comps = cal.dateComponents([.year, .month, .day], from: tomorrow)
+        comps.hour = hour
+        comps.minute = minute
+        guard let fireDate = cal.date(from: comps) else { return }
+
+        let trigger = UNCalendarNotificationTrigger(
+            dateMatching: cal.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate),
+            repeats: false
+        )
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        center.add(request)
     }
 
     private func scheduleCalendarNotification(

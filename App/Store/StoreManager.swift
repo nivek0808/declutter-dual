@@ -59,8 +59,11 @@ final class StoreManager {
     }
 
     func purchasePro(productID: String) async -> Bool {
+        if productsByID[productID] == nil {
+            await loadProducts()
+        }
         guard let product = productsByID[productID] else {
-            lastErrorMessage = "Store product is still loading. Please try again."
+            lastErrorMessage = "Unable to load App Store pricing right now. Please check your connection and try again."
             return false
         }
         isPurchasing = true
@@ -94,6 +97,9 @@ final class StoreManager {
 
     /// Purchases a consumable Clutter Tax Skip Pass. Returns amount paid in cents if completed.
     func purchaseSkipPass(tier: SkipTier) async -> Int? {
+        if productsByID[tier.productID] == nil {
+            await loadProducts()
+        }
         guard let product = productsByID[tier.productID] else {
             #if DEBUG
             // Allow smooth simulator testing when StoreKit config isn't attached

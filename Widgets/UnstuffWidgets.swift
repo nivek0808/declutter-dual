@@ -37,15 +37,16 @@ struct UnstuffProvider: TimelineProvider {
     }
 
     private func makeEntry(for date: Date, snapshot: SharedSnapshot) -> UnstuffEntry {
+        let effective = snapshot.projected(for: date)
         let hour = Calendar.current.component(.hour, from: date)
         let kip = KipStateEngine.evaluate(
-            daysCompleted: snapshot.daysCompleted,
-            completedToday: snapshot.completedToday,
-            quotaToday: snapshot.quotaToday,
+            daysCompleted: effective.daysCompleted,
+            completedToday: effective.completedToday,
+            quotaToday: effective.quotaToday,
             hourOfDay: hour,
-            skippedToday: snapshot.skippedToday
+            skippedToday: effective.skippedToday
         )
-        return UnstuffEntry(date: date, snapshot: snapshot, kip: kip)
+        return UnstuffEntry(date: date, snapshot: effective, kip: kip)
     }
 }
 

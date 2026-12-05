@@ -64,6 +64,36 @@ public struct SharedSnapshot: Codable, Sendable, Equatable {
         completedToday >= quotaToday || skippedToday
     }
 
+    /// Projects this snapshot forward onto a later calendar day (e.g. midnight widget timeline rollover)
+    /// so widgets never display yesterday's "All clear today!" state the next morning.
+    public func projected(for date: Date, calendar: Calendar = .current) -> SharedSnapshot {
+        let savedStart = calendar.startOfDay(for: updatedAt)
+        let targetStart = calendar.startOfDay(for: date)
+        let daysElapsed = calendar.dateComponents([.day], from: savedStart, to: targetStart).day ?? 0
+        guard daysElapsed > 0 else { return self }
+
+        let nextDayNumber = dayNumber + daysElapsed
+        let nextQuota = ChallengeRules.quota(mode: mode, dayNumber: nextDayNumber)
+        let nextStreak: Int = (daysElapsed == 1 && isQuotaMet) ? streakCount : 0
+
+        return SharedSnapshot(
+            updatedAt: date,
+            dayNumber: nextDayNumber,
+            completedToday: 0,
+            quotaToday: nextQuota,
+            totalItemsDissolved: totalItemsDissolved,
+            totalLootCents: totalLootCents,
+            totalSkipTaxCents: totalSkipTaxCents,
+            streakCount: nextStreak,
+            daysCompleted: daysCompleted,
+            skippedToday: false,
+            mode: mode,
+            style: style,
+            isAppLockShielded: false,
+            preferredSkipTier: preferredSkipTier
+        )
+    }
+
     public static let placeholder = SharedSnapshot(
         dayNumber: 4,
         completedToday: 2,

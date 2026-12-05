@@ -118,7 +118,6 @@ struct JourneyPathView: View {
         let isToday = day == min(currentDay, 30)
         let isCleared = clearedDays.contains(day)
         let isSkipped = skippedDays.contains(day)
-        let mission = MissionLibrary.mission(forDay: day)
         let dayItems = itemsByDay[day] ?? []
         let thumbData = dayItems.first?.thumbnailData
 
@@ -187,7 +186,7 @@ struct JourneyPathView: View {
                                         .font(.subheadline.weight(.bold))
                                         .foregroundStyle(UnstuffTheme.coral)
                                 } else if isToday {
-                                    Image(systemName: mission.symbolName)
+                                    Image(systemName: "sparkles")
                                         .font(.title3.weight(.bold))
                                         .foregroundStyle(.white)
                                 } else {
@@ -199,8 +198,8 @@ struct JourneyPathView: View {
                             }
                         }
 
-                        // Compact caption beneath node
-                        Text(isToday ? "Day \(day) · Today" : (mode == .microZones ? mission.title : "Day \(day)"))
+                        // Compact caption beneath node: Today, actual logged activity, or clean Day N
+                        Text(nodeCaption(day: day, isToday: isToday, isCleared: isCleared, isSkipped: isSkipped, dayItems: dayItems))
                             .font(.system(size: 11, weight: isToday ? .heavy : .semibold, design: .rounded))
                             .foregroundStyle(isToday ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
                             .lineLimit(1)
@@ -218,6 +217,25 @@ struct JourneyPathView: View {
 
             Spacer(minLength: 0)
         }
+    }
+
+    private func nodeCaption(
+        day: Int,
+        isToday: Bool,
+        isCleared: Bool,
+        isSkipped: Bool,
+        dayItems: [DeclutteredItem]
+    ) -> String {
+        if isToday {
+            return "Day \(day) · Today"
+        }
+        if isSkipped {
+            return "Day \(day) · Tax Paid"
+        }
+        if let firstCaption = dayItems.first?.caption, !firstCaption.isEmpty {
+            return firstCaption
+        }
+        return isCleared ? "Day \(day) · Cleared" : "Day \(day)"
     }
 
     private func nodeFill(isToday: Bool, isCleared: Bool, isSkipped: Bool) -> Color {
@@ -271,15 +289,12 @@ struct JourneyPathView: View {
 
     private func dayMemorySheet(forDay day: Int) -> some View {
         let dayItems = itemsByDay[day] ?? []
-        let mission = MissionLibrary.mission(forDay: day)
+        let totalQty = dayItems.reduce(0) { $0 + $1.quantity }
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(mission.title)
+                    Text(skippedDays.contains(day) ? "Day \(day) · Streak Protected" : "Day \(day) · \(totalQty) \(totalQty == 1 ? "Win" : "Items") Logged")
                         .font(.system(.title3, design: .rounded, weight: .bold))
-                    Text(mission.actionPrompt)
-                        .font(.subheadline)
-                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
 
                     if dayItems.isEmpty {
                         SolidContentCard {

@@ -168,6 +168,9 @@ struct PaywallView: View {
                 }
             }
             .task {
+                if store.productsByID.isEmpty {
+                    await store.loadProducts()
+                }
                 revealStage = 0
                 for stage in 1...4 {
                     withAnimation(.spring(response: 0.44, dampingFraction: 0.84)) {

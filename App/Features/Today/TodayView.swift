@@ -26,7 +26,8 @@ struct TodayView: View {
     @State private var tapSeed = 0
     @State private var celebrationEvent: CelebrationPayload?
     @State private var showRoomScan = false
-    @State private var customScannedMission: DailyMission?
+    @State private var activeScannedRecord: ActiveScannedMission?
+    @State private var activeBeforeImage: UIImage?
 
     private struct CelebrationPayload: Identifiable {
         let id = UUID()
@@ -47,7 +48,10 @@ struct TodayView: View {
     }
 
     private var todaysMission: DailyMission {
-        customScannedMission ?? MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
+        if let activeScannedRecord {
+            return activeScannedRecord.toDailyMission(dayNumber: dayNumber)
+        }
+        return MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
     }
 
     private var itemsByDay: [Int: [DeclutteredItem]] {
@@ -133,6 +137,9 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                loadActiveScannedMission()
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 5) {
@@ -169,7 +176,8 @@ struct TodayView: View {
                     dayNumber: dayNumber,
                     mode: profile.challengeMode,
                     remainingToday: max(1, remainingToday),
-                    mission: profile.challengeMode == .microZones ? todaysMission : customScannedMission
+                    mission: (profile.challengeMode == .microZones || activeScannedRecord != nil) ? todaysMission : nil,
+                    beforeImage: activeBeforeImage
                 ) { qty, cat, fate, loot, caption, isDigital, thumb in
                     insertItem(
                         quantity: qty,
@@ -185,21 +193,11 @@ struct TodayView: View {
             .sheet(isPresented: $showRoomScan) {
                 RoomScanSheet(
                     isPro: store.isPro,
-                    onSelectTask: { task in
-                        customScannedMission = DailyMission(
-                            dayNumber: dayNumber,
-                            chapter: MissionLibrary.chapter(forDay: dayNumber),
-                            title: task.title,
-                            actionPrompt: task.action,
-                            estimatedMinutes: task.estimatedMinutes,
-                            suggestedCategory: task.category,
-                            symbolName: task.symbolName
-                        )
-                        customTapQuip = "Nice pick! Clear \"\(task.title)\" and snap a quick proof photo."
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(250))
-                            showCaptureSheet = true
-                        }
+                    onSelectTask: { task, beforeImg in
+                        ActiveScannedMissionStore.save(task: task, beforeImage: beforeImg, dayKey: todayKey)
+                        loadActiveScannedMission()
+                        customTapQuip = "Awesome pick! Go clear “\(task.title)” — tap below when you're done!"
+                        HapticsAndAudio.shared.playKipBoop()
                     },
                     onRequestUpgrade: {
                         showPaywall = true
@@ -231,6 +229,11 @@ struct TodayView: View {
                 )
             }
         }
+    }
+
+    private func loadActiveScannedMission() {
+        activeScannedRecord = ActiveScannedMissionStore.load(forDayKey: todayKey)
+        activeBeforeImage = ActiveScannedMissionStore.loadBeforeImage(forDayKey: todayKey)
     }
 
     // MARK: - Compact Status Strip
@@ -295,39 +298,60 @@ struct TodayView: View {
         return SolidContentCard(cornerRadius: 24, padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 8)
-                        Circle()
-                            .trim(from: 0, to: ratio)
-                            .stroke(
-                                remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral,
-                                style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: ratio)
+                    if let beforeImg = activeBeforeImage, remainingToday > 0, !skippedToday {
+                        ZStack(alignment: .bottom) {
+                            Image(uiImage: beforeImg)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 62, height: 62)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(UnstuffTheme.coral, lineWidth: 2)
+                                )
+                            Text("BEFORE")
+                                .font(.system(size: 8, weight: .heavy, design: .rounded))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(.black.opacity(0.68), in: Capsule())
+                                .foregroundStyle(.white)
+                                .padding(.bottom, 3)
+                        }
+                    } else {
+                        ZStack {
+                            Circle()
+                                .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 8)
+                            Circle()
+                                .trim(from: 0, to: ratio)
+                                .stroke(
+                                    remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral,
+                                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: ratio)
 
-                        if remainingToday == 0 {
-                            Image(systemName: "checkmark")
-                                .font(.title3.weight(.black))
-                                .foregroundStyle(UnstuffTheme.sage)
-                        } else if profile.challengeMode == .microZones {
-                            Image(systemName: todaysMission.symbolName)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(UnstuffTheme.coral)
-                        } else {
-                            VStack(spacing: 0) {
-                                Text("\(completedToday)")
-                                    .font(.system(.title3, design: .rounded, weight: .heavy))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                Text("of \(quotaToday)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                            if remainingToday == 0 {
+                                Image(systemName: "checkmark")
+                                    .font(.title3.weight(.black))
+                                    .foregroundStyle(UnstuffTheme.sage)
+                            } else if profile.challengeMode == .microZones {
+                                Image(systemName: todaysMission.symbolName)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.coral)
+                            } else {
+                                VStack(spacing: 0) {
+                                    Text("\(completedToday)")
+                                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                                        .monospacedDigit()
+                                        .contentTransition(.numericText())
+                                    Text("of \(quotaToday)")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                }
                             }
                         }
+                        .frame(width: 62, height: 62)
                     }
-                    .frame(width: 62, height: 62)
 
                     VStack(alignment: .leading, spacing: 4) {
                         if skippedToday {
@@ -344,19 +368,23 @@ struct TodayView: View {
                             Text("Kip is thrilled. Check your 30-Day Path tab or log a bonus win anytime.")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                        } else if profile.challengeMode == .microZones || customScannedMission != nil {
+                        } else if profile.challengeMode == .microZones || activeScannedRecord != nil {
                             HStack(spacing: 6) {
-                                Text(customScannedMission != nil ? "AI COACH PICK · ~2 MIN" : "TODAY'S ~\(todaysMission.estimatedMinutes) MIN SPOT")
+                                Text(activeScannedRecord != nil ? "ACTIVE AI PICK · ~2 MIN" : "TODAY'S ~\(todaysMission.estimatedMinutes) MIN SPOT")
                                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                                     .foregroundStyle(UnstuffTheme.coral)
                                 Spacer()
                                 Button {
                                     HapticsAndAudio.shared.playTap()
-                                    customScannedMission = nil
-                                    profile.missionSwapOffset += 1
-                                    try? modelContext.save()
+                                    if activeScannedRecord != nil {
+                                        ActiveScannedMissionStore.clear()
+                                        loadActiveScannedMission()
+                                    } else {
+                                        profile.missionSwapOffset += 1
+                                        try? modelContext.save()
+                                    }
                                 } label: {
-                                    Label("Swap", systemImage: "arrow.triangle.2.circlepath")
+                                    Label(activeScannedRecord != nil ? "Reset" : "Swap", systemImage: "arrow.triangle.2.circlepath")
                                         .font(.caption2.weight(.bold))
                                         .padding(.horizontal, 9)
                                         .padding(.vertical, 4)
@@ -372,12 +400,17 @@ struct TodayView: View {
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 .fixedSize(horizontal: false, vertical: true)
+
+                            Text("Tidy this spot first, then tap below to snap your after photo.")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(UnstuffTheme.sage)
+                                .padding(.top, 2)
                         } else {
                             Text("\(remainingToday) \(remainingToday == 1 ? "item" : "items") left today")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             Text(profile.challengeMode == .dailyFive
-                                 ? "Snap one pile of 5 (single photo!) or clear items one by one."
+                                 ? "Snap one pile of 5 (single photo!) or clear items one at a time."
                                  : "Classic 30: snap items or clear piles until Day \(dayNumber) hits \(quotaToday).")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
@@ -397,7 +430,7 @@ struct TodayView: View {
                             Image(systemName: "camera.viewfinder")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(UnstuffTheme.coral)
-                            Text("Overwhelmed? Scan a messy spot")
+                            Text(activeScannedRecord != nil ? "Scan a different messy spot" : "Overwhelmed? Scan a messy spot")
                                 .font(.system(.footnote, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             Spacer()
@@ -460,7 +493,9 @@ struct TodayView: View {
         if remainingToday == 0 {
             return "Log Bonus Win"
         }
-        return profile.challengeMode == .microZones ? "Unstuff Today's Spot" : "Unstuff Item"
+        return (profile.challengeMode == .microZones || activeScannedRecord != nil)
+            ? "I'm Done — Snap Proof"
+            : "Log Cleared Item"
     }
 
     // MARK: - Mutations
@@ -492,7 +527,8 @@ struct TodayView: View {
         modelContext.insert(item)
         try? modelContext.save()
 
-        customScannedMission = nil
+        ActiveScannedMissionStore.clear()
+        loadActiveScannedMission()
         customTapQuip = nil
         justDissolved = true
         celebrationPulse += 1

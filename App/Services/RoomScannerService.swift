@@ -20,6 +20,88 @@ struct RoomScanResult: Sendable {
     let tasks: [RoomScanTask]
 }
 
+struct ActiveScannedMission: Codable, Sendable, Equatable {
+    let dayKey: String
+    let title: String
+    let action: String
+    let estimatedMinutes: Int
+    let categoryRaw: String
+    let symbolName: String
+
+    var category: ItemCategory {
+        ItemCategory(rawValue: categoryRaw) ?? .decor
+    }
+
+    func toDailyMission(dayNumber: Int) -> DailyMission {
+        DailyMission(
+            dayNumber: dayNumber,
+            chapter: MissionLibrary.chapter(forDay: dayNumber),
+            title: title,
+            actionPrompt: action,
+            estimatedMinutes: estimatedMinutes,
+            suggestedCategory: category,
+            symbolName: symbolName
+        )
+    }
+}
+
+enum ActiveScannedMissionStore {
+    private static let missionKey = "unstuff.activeScannedMission.v1"
+    private static let beforeImageFileName = "unstuff_active_before.jpg"
+
+    private static var beforeImageURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(beforeImageFileName)
+    }
+
+    static func save(task: RoomScanTask, beforeImage: UIImage?, dayKey: String) {
+        let record = ActiveScannedMission(
+            dayKey: dayKey,
+            title: task.title,
+            action: task.action,
+            estimatedMinutes: task.estimatedMinutes,
+            categoryRaw: task.category.rawValue,
+            symbolName: task.symbolName
+        )
+        if let data = try? JSONEncoder().encode(record) {
+            UserDefaults.standard.set(data, forKey: missionKey)
+        }
+        if let beforeImage,
+           let url = beforeImageURL,
+           let jpeg = PhotoProcessor.processForLocalArchive(beforeImage) {
+            try? jpeg.write(to: url, options: .atomic)
+        }
+    }
+
+    static func load(forDayKey dayKey: String) -> ActiveScannedMission? {
+        guard
+            let data = UserDefaults.standard.data(forKey: missionKey),
+            let record = try? JSONDecoder().decode(ActiveScannedMission.self, from: data),
+            record.dayKey == dayKey
+        else {
+            return nil
+        }
+        return record
+    }
+
+    static func loadBeforeImage(forDayKey dayKey: String) -> UIImage? {
+        guard load(forDayKey: dayKey) != nil,
+              let url = beforeImageURL,
+              let data = try? Data(contentsOf: url)
+        else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: missionKey)
+        if let url = beforeImageURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
 /// 100% on-device "Where Do I Start?" AI Room Coach.
 /// Combines Apple Vision object/scene classification with iOS 26 FoundationModels (Apple Intelligence)
 /// to break clutter paralysis into 3 concrete 2-minute starter wins.

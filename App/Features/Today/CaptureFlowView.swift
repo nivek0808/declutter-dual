@@ -11,6 +11,7 @@ struct CaptureFlowView: View {
     let mode: ChallengeMode
     let remainingToday: Int
     let mission: DailyMission?
+    var beforeImage: UIImage? = nil
     let onItemDissolved: (
         _ quantity: Int,
         _ category: ItemCategory,
@@ -52,7 +53,7 @@ struct CaptureFlowView: View {
                     quickDissolveView
                 }
             }
-            .navigationTitle(hasReadyCard ? "Swipe Up to Dissolve" : "Log Today's Win")
+            .navigationTitle(hasReadyCard ? "Swipe Up to Dissolve" : "Snap Your After Photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -98,10 +99,10 @@ struct CaptureFlowView: View {
             })
             .padding(.top, 8)
 
-            if let m = mission, mode == .microZones {
-                KipSpeechBubble(text: "Today's 2-min spot: \(m.title)!")
+            if let m = mission {
+                KipSpeechBubble(text: "All done with “\(m.title)”? Snap a quick after photo!")
             } else {
-                KipSpeechBubble(text: "Snap 1 quick proof photo of the pile or spot you cleared!")
+                KipSpeechBubble(text: "Snap 1 quick proof photo of the pile or clean spot!")
             }
 
             VStack(spacing: 14) {
@@ -109,7 +110,7 @@ struct CaptureFlowView: View {
                     HapticsAndAudio.shared.playTap()
                     showCamera = true
                 } label: {
-                    Label("Snap Quick Proof Photo", systemImage: "camera.fill")
+                    Label(beforeImage != nil ? "Snap Clean After Photo" : "Snap Quick Proof Photo", systemImage: "camera.fill")
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 17)
@@ -132,7 +133,7 @@ struct CaptureFlowView: View {
         }
     }
 
-    // MARK: - Step 2: Instant Swipe-to-Dissolve (Optional Details Collapsed!)
+    // MARK: - Step 2: Instant Swipe-to-Dissolve (with Before -> After split when scanned!)
 
     private var quickDissolveView: some View {
         ScrollView {
@@ -145,13 +146,17 @@ struct CaptureFlowView: View {
                 ) {
                     SolidContentCard(cornerRadius: 26, padding: 14) {
                         VStack(spacing: 12) {
-                            if let img = capturedImage {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(height: 215)
-                                    .frame(maxWidth: .infinity)
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            if let afterImg = capturedImage {
+                                if let beforeImg = beforeImage {
+                                    beforeAfterPreview(before: beforeImg, after: afterImg)
+                                } else {
+                                    Image(uiImage: afterImg)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(height: 215)
+                                        .frame(maxWidth: .infinity)
+                                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                }
                             }
 
                             HStack {
@@ -330,6 +335,53 @@ struct CaptureFlowView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
+        }
+    }
+
+    private func beforeAfterPreview(before: UIImage, after: UIImage) -> some View {
+        ZStack {
+            HStack(spacing: 8) {
+                ZStack(alignment: .bottomLeading) {
+                    Image(uiImage: before)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 215)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text("BEFORE")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.62), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(8)
+                }
+
+                ZStack(alignment: .bottomTrailing) {
+                    Image(uiImage: after)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 215)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text("AFTER")
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(UnstuffTheme.sage, in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(8)
+                }
+            }
+
+            Image(systemName: "arrow.right")
+                .font(.caption.weight(.black))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(UnstuffTheme.coral, in: Circle())
+                .shadow(color: .black.opacity(0.22), radius: 4, y: 2)
         }
     }
 

@@ -7,7 +7,7 @@ import UnstuffCore
 /// Breaks clutter overwhelm by analyzing a quick photo of a messy spot and surfacing 3 tiny 2-minute tasks.
 struct RoomScanSheet: View {
     let isPro: Bool
-    let onSelectTask: (RoomScanTask) -> Void
+    let onSelectTask: (RoomScanTask, UIImage?) -> Void
     let onRequestUpgrade: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -214,7 +214,7 @@ struct RoomScanSheet: View {
                 ForEach(Array(scan.tasks.enumerated()), id: \.element.id) { idx, task in
                     Button {
                         HapticsAndAudio.shared.playTap()
-                        onSelectTask(task)
+                        onSelectTask(task, scannedImage)
                         dismiss()
                     } label: {
                         SolidContentCard(cornerRadius: 20, padding: 15) {
@@ -244,7 +244,7 @@ struct RoomScanSheet: View {
                                         .multilineTextAlignment(.leading)
                                         .fixedSize(horizontal: false, vertical: true)
 
-                                    Label("Start This Spot", systemImage: "arrow.right.circle.fill")
+                                    Label("Set as Today's Spot", systemImage: "checkmark.circle.fill")
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(UnstuffTheme.coral)
                                         .padding(.top, 2)

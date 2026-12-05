@@ -18,6 +18,7 @@ struct RootView: View {
 
     enum AppTab: Hashable {
         case today
+        case path
         case receipt
         case settings
     }
@@ -42,15 +43,28 @@ struct RootView: View {
                         )
                     }
 
+                    Tab("Path", systemImage: "map.fill", value: AppTab.path) {
+                        PathTabView(
+                            profile: profile,
+                            items: items,
+                            skips: skips,
+                            onStartToday: {
+                                selectedTab = .today
+                                showCaptureSheet = true
+                            }
+                        )
+                    }
+
                     Tab("Receipt", systemImage: "receipt", value: AppTab.receipt) {
                         ReceiptView(
                             profile: profile,
                             items: items,
-                            skips: skips
+                            skips: skips,
+                            showPaywall: $showPaywall
                         )
                     }
 
-                    Tab("Shells", systemImage: "slider.horizontal.3", value: AppTab.settings) {
+                    Tab("Settings", systemImage: "slider.horizontal.3", value: AppTab.settings) {
                         SettingsView(
                             profile: profile,
                             items: items,

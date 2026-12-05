@@ -6,23 +6,42 @@ import ManagedSettings
 
 public enum SharedSelectionStore {
     private static let selectionKey = "unstuff.family.selection.v1"
+    private static let enabledKey = "unstuff.applock.enabled.v1"
+
+    private static var sharedDefaults: UserDefaults {
+        UserDefaults(suiteName: SharedSnapshot.appGroupID) ?? .standard
+    }
 
     public static func save(_ selection: FamilyActivitySelection) {
-        let defaults = UserDefaults(suiteName: SharedSnapshot.appGroupID) ?? .standard
         if let data = try? PropertyListEncoder().encode(selection) {
-            defaults.set(data, forKey: selectionKey)
+            sharedDefaults.set(data, forKey: selectionKey)
         }
     }
 
     public static func load() -> FamilyActivitySelection {
-        let defaults = UserDefaults(suiteName: SharedSnapshot.appGroupID) ?? .standard
         guard
-            let data = defaults.data(forKey: selectionKey),
+            let data = sharedDefaults.data(forKey: selectionKey),
             let decoded = try? PropertyListDecoder().decode(FamilyActivitySelection.self, from: data)
         else {
             return FamilyActivitySelection()
         }
         return decoded
+    }
+
+    public static func isAppLockEnabled() -> Bool {
+        sharedDefaults.bool(forKey: enabledKey)
+    }
+
+    public static func setAppLockEnabled(_ enabled: Bool) {
+        sharedDefaults.set(enabled, forKey: enabledKey)
+    }
+
+    public static func isCurrentlyShielded() -> Bool {
+        let store = ManagedSettingsStore()
+        let hasApps = !(store.shield.applications?.isEmpty ?? true)
+        let hasCats = store.shield.applicationCategories != nil
+        let hasDomains = !(store.shield.webDomains?.isEmpty ?? true)
+        return hasApps || hasCats || hasDomains
     }
 
     public static func applyShield(using selection: FamilyActivitySelection? = nil) {
@@ -41,6 +60,9 @@ public enum SharedSelectionStore {
 
     public static func clearShield() {
         let store = ManagedSettingsStore()
+        store.shield.applications = nil
+        store.shield.applicationCategories = nil
+        store.shield.webDomains = nil
         store.clearAllSettings()
     }
 }

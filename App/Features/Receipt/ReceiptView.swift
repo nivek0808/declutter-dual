@@ -6,8 +6,10 @@ struct ReceiptView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
     let skips: [SkipEvent]
+    @Binding var showPaywall: Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    var store = StoreManager.shared
     @State private var renderedShareImage: UIImage?
 
     private var summary: ReceiptSummary {
@@ -100,13 +102,25 @@ struct ReceiptView: View {
                                 .strokeBorder(UnstuffTheme.cardBorder(for: colorScheme), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
                         )
 
-                        // Share to TikTok / IG Story
-                        if let img = renderedShareImage {
+                        // Share to TikTok / IG Story (Pro feature)
+                        if store.isPro, let img = renderedShareImage {
                             ShareLink(
                                 item: Image(uiImage: img),
                                 preview: SharePreview("My Unstuff Clutter Receipt", image: Image(uiImage: img))
                             ) {
                                 Label("Share 9:16 Receipt to Story / TikTok", systemImage: "square.and.arrow.up")
+                                    .font(.system(.headline, design: .rounded, weight: .bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 15)
+                                    .foregroundStyle(.white)
+                            }
+                            .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                        } else if !store.isPro {
+                            Button {
+                                HapticsAndAudio.shared.playTap()
+                                showPaywall = true
+                            } label: {
+                                Label("Unlock 9:16 Story Receipt Export (Pro)", systemImage: "sparkles")
                                     .font(.system(.headline, design: .rounded, weight: .bold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 15)

@@ -303,6 +303,7 @@ struct OnboardingFlow: View {
                     accountabilityCard(
                         style: .appLock,
                         emoji: "🔒",
+                        badge: "PRO · 7-DAY FREE TRIAL",
                         headline: "Lock Distracting Apps",
                         line: "Block TikTok & Instagram each morning until today's 2-minute spot is done."
                     )
@@ -312,8 +313,9 @@ struct OnboardingFlow: View {
                     accountabilityCard(
                         style: .clutterTax,
                         emoji: "💸",
+                        badge: "FREE FOREVER",
                         headline: "Pay the Clutter Tax",
-                        line: "Apps stay open. Skip a day? Pay a small self-tax. Stay on track and pay $0 extra."
+                        line: "Apps stay open. Set one stake for your entire streak. Stay on track and pay $0 extra."
                     )
                     .opacity(revealStage >= 3 ? 1 : 0)
                     .offset(y: revealStage >= 3 ? 0 : 14)
@@ -400,10 +402,10 @@ struct OnboardingFlow: View {
     private var clutterTaxInlineSetup: some View {
         SolidContentCard(cornerRadius: 20, padding: 15) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Pick your skip self-tax")
+                Text("Pick your streak Clutter Tax")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                Text("Only charged if you bail on a day. Show up daily and pay $0 extra.")
+                Text("Locked for your entire streak. Stay on track and pay $0 extra.")
                     .font(.caption)
                     .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
 
@@ -663,6 +665,7 @@ struct OnboardingFlow: View {
     private func accountabilityCard(
         style: AccountabilityStyle,
         emoji: String,
+        badge: String,
         headline: String,
         line: String
     ) -> some View {
@@ -680,6 +683,9 @@ struct OnboardingFlow: View {
                     .background((selected ? UnstuffTheme.coral : UnstuffTheme.kraft).opacity(0.14), in: Circle())
 
                 VStack(alignment: .leading, spacing: 4) {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .foregroundStyle(style == .appLock ? UnstuffTheme.coral : UnstuffTheme.sage)
                     Text(headline)
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
@@ -713,18 +719,29 @@ struct OnboardingFlow: View {
         if existingProfile == nil {
             modelContext.insert(profile)
         }
-        let chosenStyle = selectedStyle ?? .appLock
+
+        let isPro = StoreManager.shared.isPro
+        let effectiveMode: ChallengeMode = (!isPro && ChallengeRules.requiresPro(forMode: selectedMode, isPro: false))
+            ? .microZones
+            : selectedMode
+        let requestedStyle = selectedStyle ?? .clutterTax
+        let effectiveStyle: AccountabilityStyle = (!isPro && requestedStyle == .appLock)
+            ? .clutterTax
+            : requestedStyle
+
         profile.startDate = Date()
-        profile.challengeMode = selectedMode
+        profile.challengeMode = effectiveMode
         profile.dailyTidyGoal = 5
-        profile.accountabilityStyle = chosenStyle
+        profile.accountabilityStyle = effectiveStyle
         profile.preferredSkipTier = selectedSkipTier
         profile.remindersEnabled = remindersEnabled
         profile.hasCompletedOnboarding = true
         try? modelContext.save()
 
-        if chosenStyle == .appLock && screenTime.isAuthorized && screenTime.selectedAppCount > 0 {
+        if effectiveStyle == .appLock && isPro && screenTime.isAuthorized && screenTime.selectedAppCount > 0 {
             screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+        } else {
+            screenTime.disableAppLock()
         }
 
         onFinished(profile)

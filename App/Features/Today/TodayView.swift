@@ -3,6 +3,9 @@ import SwiftUI
 import UIKit
 import UnstuffCore
 
+/// Calm, single-screen Today homepage:
+/// Kip + reactive speech bubble + Today's 1 Spot (with Swap & "Where Do I Start?" AI Room Scan) + primary CTA.
+/// The 30-day winding timeline now lives cleanly on its own dedicated Path tab.
 struct TodayView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
@@ -15,12 +18,15 @@ struct TodayView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
+    @State private var screenTime = ScreenTimeBridge.shared
 
     @State private var celebrationPulse = 0
     @State private var justDissolved = false
     @State private var customTapQuip: String?
     @State private var tapSeed = 0
     @State private var celebrationEvent: CelebrationPayload?
+    @State private var showRoomScan = false
+    @State private var customScannedMission: DailyMission?
 
     private struct CelebrationPayload: Identifiable {
         let id = UUID()
@@ -41,7 +47,7 @@ struct TodayView: View {
     }
 
     private var todaysMission: DailyMission {
-        MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
+        customScannedMission ?? MissionLibrary.mission(forDay: dayNumber, swapOffset: profile.missionSwapOffset)
     }
 
     private var itemsByDay: [Int: [DeclutteredItem]] {
@@ -68,10 +74,6 @@ struct TodayView: View {
         skips.contains { $0.dayKey == todayKey }
     }
 
-    private var skippedDaySet: Set<Int> {
-        Set(skips.map(\.dayNumber))
-    }
-
     private var clearedDaySet: Set<Int> {
         var set = Set<Int>()
         for (day, dayItems) in itemsByDay {
@@ -89,7 +91,7 @@ struct TodayView: View {
 
     private var kipState: KipPresentation {
         let hour = Calendar.current.component(.hour, from: now)
-        return KipStateEngine.evaluate(
+        let raw = KipStateEngine.evaluate(
             daysCompleted: clearedDaySet.count,
             completedToday: completedToday,
             quotaToday: quotaToday,
@@ -97,10 +99,16 @@ struct TodayView: View {
             skippedToday: skippedToday,
             justDissolved: justDissolved
         )
-    }
-
-    private var isProLockedDay: Bool {
-        ChallengeRules.requiresProForDay(dayNumber: dayNumber, isPro: store.isPro)
+        let cappedShell: KipShellStage = (!store.isPro && ChallengeRules.requiresPro(forShell: raw.shell, isPro: false))
+            ? .shoebox
+            : raw.shell
+        return KipPresentation(
+            shell: cappedShell,
+            mood: raw.mood,
+            quip: raw.quip,
+            nextShell: raw.nextShell,
+            daysUntilNextShell: raw.daysUntilNextShell
+        )
     }
 
     var body: some View {
@@ -109,30 +117,21 @@ struct TodayView: View {
                 UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        momentumHeaderRow
+                    VStack(spacing: 16) {
+                        compactTopStatus
                         kipHeroStage
                         todaysMissionCard
-                        JourneyPathView(
-                            currentDay: dayNumber,
-                            mode: profile.challengeMode,
-                            clearedDays: clearedDaySet,
-                            skippedDays: skippedDaySet,
-                            itemsByDay: itemsByDay,
-                            currentShell: kipState.shell,
-                            onStartToday: { triggerPrimaryAction() }
-                        )
                     }
                     .padding(.horizontal, 18)
-                    .padding(.top, 8)
-                    .padding(.bottom, 120)
+                    .padding(.top, 6)
+                    .padding(.bottom, 118)
                 }
 
                 floatingActionBar
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 14)
             }
-            .navigationTitle("Unstuff")
+            .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -158,6 +157,10 @@ struct TodayView: View {
                             Label("Pro", systemImage: "sparkles")
                                 .font(.caption.weight(.bold))
                         }
+                    } else {
+                        Text("Day \(dayNumber)")
+                            .font(.system(.caption, design: .rounded, weight: .heavy))
+                            .foregroundStyle(UnstuffTheme.coral)
                     }
                 }
             }
@@ -166,7 +169,7 @@ struct TodayView: View {
                     dayNumber: dayNumber,
                     mode: profile.challengeMode,
                     remainingToday: max(1, remainingToday),
-                    mission: profile.challengeMode == .microZones ? todaysMission : nil
+                    mission: profile.challengeMode == .microZones ? todaysMission : customScannedMission
                 ) { qty, cat, fate, loot, caption, isDigital, thumb in
                     insertItem(
                         quantity: qty,
@@ -179,11 +182,35 @@ struct TodayView: View {
                     )
                 }
             }
+            .sheet(isPresented: $showRoomScan) {
+                RoomScanSheet(
+                    isPro: store.isPro,
+                    onSelectTask: { task in
+                        customScannedMission = DailyMission(
+                            dayNumber: dayNumber,
+                            chapter: MissionLibrary.chapter(forDay: dayNumber),
+                            title: task.title,
+                            actionPrompt: task.action,
+                            estimatedMinutes: task.estimatedMinutes,
+                            suggestedCategory: task.category,
+                            symbolName: task.symbolName
+                        )
+                        customTapQuip = "Nice pick! Clear \"\(task.title)\" and snap a quick proof photo."
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(250))
+                            showCaptureSheet = true
+                        }
+                    },
+                    onRequestUpgrade: {
+                        showPaywall = true
+                    }
+                )
+            }
             .sheet(isPresented: $showSkipSheet) {
                 SkipTaxSheet(
                     dayNumber: dayNumber,
                     remainingItems: max(1, remainingToday),
-                    preferredTier: profile.preferredSkipTier,
+                    lockedTier: profile.preferredSkipTier,
                     onPaidSkip: { tier, cents in
                         recordPaidSkip(tier: tier, amountCents: cents)
                     },
@@ -206,36 +233,43 @@ struct TodayView: View {
         }
     }
 
-    // MARK: - Top Momentum Header
+    // MARK: - Compact Status Strip
 
-    private var momentumHeaderRow: some View {
+    private var compactTopStatus: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("DAY \(dayNumber) · \(profile.challengeMode.title.uppercased())")
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(UnstuffTheme.coral)
-                Text(MissionLibrary.bagEquivalentText(forItems: totalItemsCleared))
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-            }
+            Text("DAY \(dayNumber) · \(profile.challengeMode.title.uppercased())")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(UnstuffTheme.coral)
             Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("MIDNIGHT IN")
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                 Text(ChallengeRules.nextMidnight(from: now), style: .relative)
-                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .font(.system(.caption, design: .rounded, weight: .bold))
                     .monospacedDigit()
-                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
             }
+            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
         }
     }
 
-    // MARK: - Kip 2.0 Hero Stage + Comic Speech Bubble
+    // MARK: - Kip Hero Stage
 
     private var kipHeroStage: some View {
         SolidContentCard(cornerRadius: 28, padding: 18) {
             VStack(spacing: 10) {
+                if screenTime.isShieldingActive && remainingToday > 0 && !skippedToday {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.caption.weight(.bold))
+                        Text("\(screenTime.selectedAppCount) \(screenTime.selectedAppCount == 1 ? "app" : "apps") locked · Clear today's spot to unlock")
+                            .font(.caption.weight(.bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                    .foregroundStyle(UnstuffTheme.coral)
+                }
+
                 KipMascotView(
                     shell: kipState.shell,
                     mood: kipState.mood,
@@ -249,38 +283,26 @@ struct TodayView: View {
                 )
 
                 KipSpeechBubble(text: customTapQuip ?? kipState.quip)
-
-                if let next = kipState.nextShell, let daysLeft = kipState.daysUntilNextShell {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles")
-                            .font(.caption2)
-                            .foregroundStyle(UnstuffTheme.coral)
-                        Text("\(daysLeft) \(daysLeft == 1 ? "day" : "days") until Kip's \(next.title)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    }
-                    .padding(.top, 2)
-                }
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    // MARK: - Today's Guided Mission & Progress Card
+    // MARK: - Compact Today's Spot Card (+ "Where Do I Start?" AI Room Scan)
 
     private var todaysMissionCard: some View {
         let ratio = min(1.0, Double(completedToday) / Double(max(1, quotaToday)))
-        return SolidContentCard(cornerRadius: 24, padding: 18) {
-            VStack(alignment: .leading, spacing: 14) {
+        return SolidContentCard(cornerRadius: 24, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
                     ZStack {
                         Circle()
-                            .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 9)
+                            .stroke(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 8)
                         Circle()
                             .trim(from: 0, to: ratio)
                             .stroke(
                                 remainingToday == 0 ? UnstuffTheme.sage : UnstuffTheme.coral,
-                                style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                                style: StrokeStyle(lineWidth: 8, lineCap: .round)
                             )
                             .rotationEffect(.degrees(-90))
                             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: ratio)
@@ -305,31 +327,32 @@ struct TodayView: View {
                             }
                         }
                     }
-                    .frame(width: 68, height: 68)
+                    .frame(width: 62, height: 62)
 
                     VStack(alignment: .leading, spacing: 4) {
                         if skippedToday {
                             Text("Day \(dayNumber) Skipped (Streak Safe)")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.coral)
-                            Text("Stamped on your Clutter Receipt. Zero shame — fresh mission tomorrow!")
+                            Text("Stamped on your Clutter Receipt. Fresh start tomorrow!")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                         } else if remainingToday == 0 {
-                            Text("Today's Goal Cleared!")
+                            Text("Today's Spot Cleared!")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.sage)
-                            Text("Kip is thrilled. Log bonus items anytime or admire your 30-day path below.")
+                            Text("Kip is thrilled. Check your 30-Day Path tab or log a bonus win anytime.")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                        } else if profile.challengeMode == .microZones {
+                        } else if profile.challengeMode == .microZones || customScannedMission != nil {
                             HStack(spacing: 6) {
-                                Text("TODAY'S ~\(todaysMission.estimatedMinutes) MIN MISSION")
+                                Text(customScannedMission != nil ? "AI COACH PICK · ~2 MIN" : "TODAY'S ~\(todaysMission.estimatedMinutes) MIN SPOT")
                                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                                     .foregroundStyle(UnstuffTheme.coral)
                                 Spacer()
                                 Button {
                                     HapticsAndAudio.shared.playTap()
+                                    customScannedMission = nil
                                     profile.missionSwapOffset += 1
                                     try? modelContext.save()
                                 } label: {
@@ -354,13 +377,42 @@ struct TodayView: View {
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             Text(profile.challengeMode == .dailyFive
-                                 ? "Snap one pile of 5 (single photo!) or clear items one at a time."
-                                 : "Classic 30 Hardcore: snap items or clear piles until Day \(dayNumber) hits \(quotaToday).")
+                                 ? "Snap one pile of 5 (single photo!) or clear items one by one."
+                                 : "Classic 30: snap items or clear piles until Day \(dayNumber) hits \(quotaToday).")
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                         }
                     }
                     Spacer(minLength: 0)
+                }
+
+                // "Where Do I Start?" AI Room Scan quick chip (1 free/week, unlimited Pro)
+                if remainingToday > 0 && !skippedToday {
+                    Divider()
+                    Button {
+                        HapticsAndAudio.shared.playTap()
+                        showRoomScan = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "camera.viewfinder")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(UnstuffTheme.coral)
+                            Text("Overwhelmed? Scan a messy spot")
+                                .font(.system(.footnote, design: .rounded, weight: .bold))
+                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            Spacer()
+                            Text(store.isPro ? "AI COACH" : (RoomScannerService.shared.canScan(isPro: false) ? "1 FREE" : "PRO"))
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                                .foregroundStyle(UnstuffTheme.coral)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -372,10 +424,11 @@ struct TodayView: View {
         GlassEffectContainer(spacing: 12) {
             HStack(spacing: 12) {
                 Button {
-                    triggerPrimaryAction()
+                    HapticsAndAudio.shared.playTap()
+                    showCaptureSheet = true
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: isProLockedDay ? "lock.fill" : (remainingToday == 0 ? "plus.circle.fill" : "camera.fill"))
+                        Image(systemName: remainingToday == 0 ? "plus.circle.fill" : "camera.fill")
                             .font(.headline)
                         Text(primaryCTATitle)
                             .font(.system(.headline, design: .rounded, weight: .bold))
@@ -404,22 +457,10 @@ struct TodayView: View {
     }
 
     private var primaryCTATitle: String {
-        if isProLockedDay {
-            return "Unlock Day \(dayNumber) (Pro)"
-        }
         if remainingToday == 0 {
             return "Log Bonus Win"
         }
-        return profile.challengeMode == .microZones ? "Done! Snap Proof" : "Unstuff Item"
-    }
-
-    private func triggerPrimaryAction() {
-        HapticsAndAudio.shared.playTap()
-        if isProLockedDay {
-            showPaywall = true
-        } else {
-            showCaptureSheet = true
-        }
+        return profile.challengeMode == .microZones ? "Unstuff Today's Spot" : "Unstuff Item"
     }
 
     // MARK: - Mutations
@@ -451,6 +492,7 @@ struct TodayView: View {
         modelContext.insert(item)
         try? modelContext.save()
 
+        customScannedMission = nil
         customTapQuip = nil
         justDissolved = true
         celebrationPulse += 1
@@ -459,7 +501,10 @@ struct TodayView: View {
         let newCompletedToday = completedToday + quantity
         if !wasClearedBefore && newCompletedToday >= quotaToday {
             let newClearedCount = clearedDaySet.contains(dayNumber) ? clearedDaySet.count : (clearedDaySet.count + 1)
-            let shellAfter = KipStateEngine.shellStage(forCompletedDays: newClearedCount)
+            let rawShellAfter = KipStateEngine.shellStage(forCompletedDays: newClearedCount)
+            let shellAfter: KipShellStage = (!store.isPro && ChallengeRules.requiresPro(forShell: rawShellAfter, isPro: false))
+                ? .shoebox
+                : rawShellAfter
             let upgraded = shellAfter > shellBefore ? shellAfter : nil
             let nextInfo = KipStateEngine.nextShellInfo(forCompletedDays: newClearedCount)
             let updatedClearedSet = clearedDaySet.union([dayNumber])

@@ -1,13 +1,14 @@
 import SwiftUI
 import UnstuffCore
 
-/// Clutter Tax Skip Pass sheet.
+/// Clutter Tax Skip Pass sheet — Streak-Locked Commitment Edition.
+/// The user's Clutter Tax tier is locked for their entire streak so stakes stay meaningful.
 /// Includes a mandatory free 60-second deliberate cooldown escape hatch so users are never trapped
 /// by a paywall (App Store Guideline 3.1.1 compliance) while preserving high psychological friction.
 struct SkipTaxSheet: View {
     let dayNumber: Int
     let remainingItems: Int
-    let preferredTier: SkipTier
+    let lockedTier: SkipTier
     let onPaidSkip: (SkipTier, Int) -> Void
     let onFreeEscape: () -> Void
 
@@ -15,24 +16,12 @@ struct SkipTaxSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
 
-    @State private var selectedTier: SkipTier
     @State private var isHoldingEscape = false
     @State private var escapeProgress: Double = 0
     @State private var escapeTask: Task<Void, Never>?
 
-    init(
-        dayNumber: Int,
-        remainingItems: Int,
-        preferredTier: SkipTier,
-        onPaidSkip: @escaping (SkipTier, Int) -> Void,
-        onFreeEscape: @escaping () -> Void
-    ) {
-        self.dayNumber = dayNumber
-        self.remainingItems = remainingItems
-        self.preferredTier = preferredTier
-        self.onPaidSkip = onPaidSkip
-        self.onFreeEscape = onFreeEscape
-        _selectedTier = State(initialValue: preferredTier)
+    private var lockedPriceDisplay: String {
+        store.displayPrice(for: lockedTier.productID, fallback: lockedTier.shortPrice)
     }
 
     var body: some View {
@@ -40,49 +29,51 @@ struct SkipTaxSheet: View {
             ZStack {
                 UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
 
-                ScrollView {
+                ScrollView(showsIndicators: false) {
                     VStack(spacing: 20) {
-                        KipMascotView(shell: .movingBox, mood: .guilty, size: 152, interactive: false)
+                        KipMascotView(shell: .movingBox, mood: .guilty, size: 158, interactive: false)
                             .padding(.top, 4)
 
                         VStack(spacing: 8) {
                             Text("Skip Day \(dayNumber)?")
-                                .font(.system(.title2, design: .rounded, weight: .bold))
+                                .font(.system(.title2, design: .rounded, weight: .heavy))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
 
-                            Text("You still have \(remainingItems) \(remainingItems == 1 ? "item" : "items") left. Pay your Clutter Tax to keep your streak alive — it gets stamped permanently on your Clutter Receipt.")
+                            Text("You still have \(remainingItems) \(remainingItems == 1 ? "spot" : "items") left today. Pay your locked Clutter Tax to keep your streak alive — it gets stamped permanently on your receipt.")
                                 .font(.subheadline)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 .multilineTextAlignment(.center)
                         }
 
-                        // Tier picker
-                        HStack(spacing: 10) {
-                            ForEach(SkipTier.allCases) { tier in
-                                let active = selectedTier == tier
-                                Button {
-                                    HapticsAndAudio.shared.playTap()
-                                    selectedTier = tier
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        Text(store.displayPrice(for: tier.productID, fallback: tier.shortPrice))
-                                            .font(.system(.headline, design: .rounded, weight: .bold))
-                                        Text(tier == .tier1 ? "Light" : (tier == .tier2 ? "Standard" : "High"))
-                                            .font(.caption2.weight(.semibold))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .foregroundStyle(active ? .white : UnstuffTheme.ink(for: colorScheme))
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .fill(active ? UnstuffTheme.coral : UnstuffTheme.cardSurface(for: colorScheme))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .strokeBorder(active ? UnstuffTheme.coral : UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 1)
-                                    )
+                        // Locked Streak Stake Badge (no mid-skip price dropping!)
+                        SolidContentCard(cornerRadius: 20, padding: 16) {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    Circle()
+                                        .fill(UnstuffTheme.coral.opacity(0.14))
+                                        .frame(width: 44, height: 44)
+                                    Image(systemName: "lock.fill")
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(UnstuffTheme.coral)
                                 }
-                                .buttonStyle(.plain)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("LOCKED FOR THIS STREAK")
+                                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(UnstuffTheme.coral)
+                                    Text("Your Clutter Tax Stake")
+                                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    Text("Adjustable only when starting a fresh streak.")
+                                        .font(.caption)
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                }
+
+                                Spacer()
+
+                                Text(lockedPriceDisplay)
+                                    .font(.system(.title2, design: .rounded, weight: .heavy))
+                                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             }
                         }
 
@@ -94,9 +85,9 @@ struct SkipTaxSheet: View {
 
                         Button {
                             Task {
-                                if let paidCents = await store.purchaseSkipPass(tier: selectedTier) {
+                                if let paidCents = await store.purchaseSkipPass(tier: lockedTier) {
                                     HapticsAndAudio.shared.playSuccessChime()
-                                    onPaidSkip(selectedTier, paidCents)
+                                    onPaidSkip(lockedTier, paidCents)
                                     dismiss()
                                 }
                             }
@@ -105,7 +96,7 @@ struct SkipTaxSheet: View {
                                 if store.isPurchasing {
                                     ProgressView().tint(.white)
                                 }
-                                Text("Pay \(store.displayPrice(for: selectedTier.productID, fallback: selectedTier.shortPrice)) Clutter Tax & Save Streak")
+                                Text("Pay \(lockedPriceDisplay) Clutter Tax & Save Streak")
                                     .font(.system(.headline, design: .rounded, weight: .bold))
                             }
                             .frame(maxWidth: .infinity)
@@ -165,6 +156,9 @@ struct SkipTaxSheet: View {
                     }
                     .font(.subheadline.weight(.semibold))
                 }
+            }
+            .onAppear {
+                HapticsAndAudio.shared.playGuiltySigh()
             }
         }
         .onDisappear {

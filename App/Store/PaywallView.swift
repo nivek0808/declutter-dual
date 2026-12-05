@@ -32,7 +32,7 @@ struct PaywallView: View {
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                                 .multilineTextAlignment(.center)
 
-                            Text("One simple membership unlocks both App Lock & Clutter Tax modes, all 30 days, and Kip's Liquid Glass shell.")
+                            Text("Unlock App Lock, unlimited AI Room Scans, all 3 paces, Kip's Liquid Glass shell & 9:16 Story exports.")
                                 .font(.subheadline)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 .multilineTextAlignment(.center)
@@ -48,7 +48,7 @@ struct PaywallView: View {
                                     icon: "checkmark.circle.fill",
                                     color: UnstuffTheme.sage,
                                     title: "Today · Free ($0)",
-                                    detail: "Unlock all 30 days, both accountability modes & Kip's shells."
+                                    detail: "Unlock App Lock, unlimited AI Room Scans, all 3 paces & all 5 Kip shells."
                                 )
                                 timelineRow(
                                     icon: "bell.badge.fill",
@@ -123,7 +123,7 @@ struct PaywallView: View {
                             .disabled(store.isPurchasing)
 
                             if isOnboarding {
-                                Button("Continue Free (Days 1–7)") {
+                                Button("Continue with Free Basic") {
                                     HapticsAndAudio.shared.playTap()
                                     finishFlow()
                                 }

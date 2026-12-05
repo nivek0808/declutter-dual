@@ -9,11 +9,14 @@ final class UnstuffDeviceActivityMonitor: DeviceActivityMonitor {
     override func intervalDidStart(for activity: DeviceActivityName) {
         super.intervalDidStart(for: activity)
         let snapshot = SharedSnapshot.load()
-        if snapshot.isQuotaMet {
+        guard SharedSelectionStore.isAppLockEnabled(),
+              snapshot.style == .appLock,
+              !snapshot.isQuotaMet
+        else {
             SharedSelectionStore.clearShield()
-        } else {
-            SharedSelectionStore.applyShield()
+            return
         }
+        SharedSelectionStore.applyShield()
     }
 
     override func intervalDidEnd(for activity: DeviceActivityName) {

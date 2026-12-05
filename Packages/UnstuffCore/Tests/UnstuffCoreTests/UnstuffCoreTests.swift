@@ -73,11 +73,24 @@ final class UnstuffCoreTests: XCTestCase {
         XCTAssertEqual(ChallengeRules.computeStreak(completedOrSkippedDays: [1, 2], todayDayNumber: 5), 0)
     }
 
-    func testProGatingFreeFirstSevenDays() {
+    func testFreeForeverAndProCapabilities() {
         XCTAssertFalse(ChallengeRules.requiresProForDay(dayNumber: 1, isPro: false))
-        XCTAssertFalse(ChallengeRules.requiresProForDay(dayNumber: 7, isPro: false))
-        XCTAssertTrue(ChallengeRules.requiresProForDay(dayNumber: 8, isPro: false))
-        XCTAssertFalse(ChallengeRules.requiresProForDay(dayNumber: 8, isPro: true))
+        XCTAssertFalse(ChallengeRules.requiresProForDay(dayNumber: 8, isPro: false))
+        XCTAssertFalse(ChallengeRules.requiresProForDay(dayNumber: 30, isPro: false))
+
+        XCTAssertFalse(ChallengeRules.requiresPro(forMode: .microZones, isPro: false))
+        XCTAssertTrue(ChallengeRules.requiresPro(forMode: .dailyFive, isPro: false))
+        XCTAssertTrue(ChallengeRules.requiresPro(forMode: .classic30, isPro: false))
+        XCTAssertFalse(ChallengeRules.requiresPro(forMode: .classic30, isPro: true))
+
+        XCTAssertFalse(ChallengeRules.requiresPro(forShell: .movingBox, isPro: false))
+        XCTAssertFalse(ChallengeRules.requiresPro(forShell: .shoebox, isPro: false))
+        XCTAssertTrue(ChallengeRules.requiresPro(forShell: .wovenBasket, isPro: false))
+        XCTAssertTrue(ChallengeRules.requiresPro(forShell: .liquidGlass, isPro: false))
+        XCTAssertFalse(ChallengeRules.requiresPro(forShell: .liquidGlass, isPro: true))
+
+        XCTAssertTrue(ChallengeRules.requiresProForAppLock(isPro: false))
+        XCTAssertFalse(ChallengeRules.requiresProForAppLock(isPro: true))
     }
 
     func testKipShellEvolutionsAndMoods() {

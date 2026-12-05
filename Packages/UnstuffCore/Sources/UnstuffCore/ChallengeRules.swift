@@ -63,12 +63,33 @@ public struct ChallengeRules: Sendable {
         return calendar.date(byAdding: .day, value: 1, to: start) ?? now.addingTimeInterval(86_400)
     }
 
-    /// Returns true if the user needs Pro to continue past the free tier.
+    /// Daily decluttering is Free Forever (no Day-8 brick wall).
     public static func requiresProForDay(
         dayNumber: Int,
         isPro: Bool
     ) -> Bool {
-        !isPro && dayNumber > freeDaysLimit
+        false
+    }
+
+    /// Free Forever includes 5-Min Micro-Zones; Daily 5 and Classic 30 require Unstuff Pro.
+    public static func requiresPro(
+        forMode mode: ChallengeMode,
+        isPro: Bool
+    ) -> Bool {
+        !isPro && mode != .microZones
+    }
+
+    /// Free Forever unlocks Moving Box -> Tidy Shoebox; Woven Basket through Liquid Glass require Pro.
+    public static func requiresPro(
+        forShell shell: KipShellStage,
+        isPro: Bool
+    ) -> Bool {
+        !isPro && shell.rawValue > KipShellStage.shoebox.rawValue
+    }
+
+    /// Screen Time App Lock is an Unstuff Pro feature (included in the 7-day free trial).
+    public static func requiresProForAppLock(isPro: Bool) -> Bool {
+        !isPro
     }
 
     /// Clamps a batch item quantity into valid bounds (1...10).

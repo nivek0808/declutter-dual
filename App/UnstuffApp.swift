@@ -15,11 +15,15 @@ struct UnstuffApp: App {
                 }
                 .onAppear {
                     SoundEngine.shared.handleScenePhase(.active)
+                    ScreenTimeBridge.shared.refreshStatus()
                 }
         }
         .modelContainer(for: [UserProfile.self, DeclutteredItem.self, SkipEvent.self])
         .onChange(of: scenePhase) { _, newPhase in
             SoundEngine.shared.handleScenePhase(newPhase)
+            if newPhase == .active {
+                ScreenTimeBridge.shared.refreshStatus()
+            }
         }
     }
 }

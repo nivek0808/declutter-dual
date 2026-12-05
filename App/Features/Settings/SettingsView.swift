@@ -20,8 +20,27 @@ struct SettingsView: View {
 
     @State private var showResetConfirm = false
     @State private var showAppPicker = false
+    @State private var pendingDisableReason: DisableAppLockReason?
 
-    private var clearedDayCount: Int {
+    private enum DisableAppLockReason: Identifiable {
+        case turnOffToggle
+        case unlockNow
+        case switchToClutterTax
+
+        var id: Int {
+            switch self {
+            case .turnOffToggle: 1
+            case .unlockNow: 2
+            case .switchToClutterTax: 3
+            }
+        }
+    }
+
+    private var dayNumber: Int {
+        ChallengeRules.dayNumber(startDate: profile.startDate)
+    }
+
+    private var clearedDaySet: Set<Int> {
         var set = Set<Int>()
         let grouped = Dictionary(grouping: items, by: \.dayNumber)
         for (day, dayItems) in grouped {
@@ -30,11 +49,15 @@ struct SettingsView: View {
             if count >= q { set.insert(day) }
         }
         for s in skips { set.insert(s.dayNumber) }
-        return set.count
+        return set
+    }
+
+    private var streakCount: Int {
+        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
     }
 
     private var unlockedShell: KipShellStage {
-        KipStateEngine.shellStage(forCompletedDays: clearedDayCount)
+        KipStateEngine.shellStage(forCompletedDays: clearedDaySet.count)
     }
 
     private var morningScheduleDate: Binding<Date> {
@@ -52,7 +75,9 @@ struct SettingsView: View {
                 profile.morningLockHour = comps.hour ?? 8
                 profile.morningLockMinute = comps.minute ?? 0
                 try? modelContext.save()
-                screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+                if screenTime.isAppLockEnabled && store.isPro {
+                    screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+                }
                 onStateMutated()
             }
         )
@@ -73,7 +98,10 @@ struct SettingsView: View {
                     .padding(18)
                 }
             }
-            .navigationTitle("Shells & Rules")
+            .navigationTitle("Settings")
+            .onAppear {
+                screenTime.refreshStatus()
+            }
             .alert("Start a Fresh Season?", isPresented: $showResetConfirm) {
                 Button("Reset to Day 1", role: .destructive) {
                     profile.startDate = Date()
@@ -85,13 +113,32 @@ struct SettingsView: View {
             } message: {
                 Text("This restarts your day counter to Day 1 while keeping your Clutter Receipt archive intact.")
             }
+            .sheet(item: $pendingDisableReason) { reason in
+                AppLockGuiltSheet(
+                    shell: unlockedShell,
+                    lockedCount: screenTime.isShieldingActive ? screenTime.selectedAppCount : 0,
+                    isSwitchingToTax: reason == .switchToClutterTax,
+                    onKeepOn: {
+                        // User chose Kip! Keep App Lock armed.
+                    },
+                    onConfirmDisable: {
+                        performReliableDisable(for: reason)
+                    }
+                )
+                .presentationDetents([.large])
+            }
             #if ENABLE_SCREEN_TIME_LOCK
             .familyActivityPicker(isPresented: $showAppPicker, selection: $screenTime.activitySelection)
             .onChange(of: screenTime.selectedAppCount) { _, newCount in
-                if newCount > 0 && screenTime.isAuthorized {
+                if newCount > 0 && screenTime.isAuthorized && store.isPro {
                     profile.accountabilityStyle = .appLock
                     try? modelContext.save()
                     screenTime.scheduleDailyMorningLock(hour: profile.morningLockHour, minute: profile.morningLockMinute)
+                    onStateMutated()
+                } else if newCount == 0 {
+                    screenTime.disableAppLock()
+                    profile.isAppLockShielded = false
+                    try? modelContext.save()
                     onStateMutated()
                 }
             }
@@ -110,43 +157,54 @@ struct SettingsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
                     ForEach(KipShellStage.allCases) { stage in
-                        let isUnlocked = stage <= unlockedShell
-                        SolidContentCard(cornerRadius: 22, padding: 14) {
-                            VStack(spacing: 8) {
-                                KipMascotView(
-                                    shell: stage,
-                                    mood: isUnlocked ? .zen : .suspicious,
-                                    size: 112,
-                                    interactive: isUnlocked,
-                                    onTap: { HapticsAndAudio.shared.playKipBoop() }
-                                )
-                                .opacity(isUnlocked ? 1.0 : 0.42)
-                                .saturation(isUnlocked ? 1.0 : 0.25)
-
-                                Text(stage.title)
-                                    .font(.system(.footnote, design: .rounded, weight: .bold))
-                                    .multilineTextAlignment(.center)
-                                    .lineLimit(2)
-
-                                Text(isUnlocked ? "Unlocked" : "Day \(stage.unlockDay)")
-                                    .font(.caption2.weight(.heavy))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        (isUnlocked ? UnstuffTheme.sage : UnstuffTheme.mutedInk(for: colorScheme)).opacity(0.14),
-                                        in: Capsule()
-                                    )
-                                    .foregroundStyle(isUnlocked ? UnstuffTheme.sage : UnstuffTheme.mutedInk(for: colorScheme))
+                        let proLocked = ChallengeRules.requiresPro(forShell: stage, isPro: store.isPro)
+                        let isUnlocked = (stage <= unlockedShell) && !proLocked
+                        Button {
+                            if proLocked {
+                                HapticsAndAudio.shared.playTap()
+                                showPaywall = true
+                            } else if isUnlocked {
+                                HapticsAndAudio.shared.playKipBoop()
                             }
-                            .frame(width: 136)
+                        } label: {
+                            SolidContentCard(cornerRadius: 22, padding: 14) {
+                                VStack(spacing: 8) {
+                                    KipMascotView(
+                                        shell: stage,
+                                        mood: isUnlocked ? .zen : .suspicious,
+                                        size: 108,
+                                        interactive: false
+                                    )
+                                    .opacity(isUnlocked ? 1.0 : 0.42)
+                                    .saturation(isUnlocked ? 1.0 : 0.25)
+
+                                    Text(stage.title)
+                                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+
+                                    Text(proLocked ? "PRO · Day \(stage.unlockDay)" : (isUnlocked ? "Unlocked" : "Day \(stage.unlockDay)"))
+                                        .font(.caption2.weight(.heavy))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            (proLocked ? UnstuffTheme.coral : (isUnlocked ? UnstuffTheme.sage : UnstuffTheme.mutedInk(for: colorScheme))).opacity(0.14),
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(proLocked ? UnstuffTheme.coral : (isUnlocked ? UnstuffTheme.sage : UnstuffTheme.mutedInk(for: colorScheme)))
+                                }
+                                .frame(width: 136)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
         }
     }
 
-    // MARK: - App Lock (Live Family Controls & Shield Controls)
+    // MARK: - App Lock (Pro-Only + Live Synced Shield + Reliable Disable w/ Kip Guilt Sheet)
 
     private var appLockSection: some View {
         SolidContentCard(cornerRadius: 22, padding: 16) {
@@ -156,82 +214,119 @@ struct SettingsView: View {
                         .font(.system(.headline, design: .rounded, weight: .bold))
                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                     Spacer()
-                    Text(screenTime.isAuthorized ? (screenTime.isShieldingActive ? "LOCKED" : "ARMED") : "SETUP")
+                    Text(appLockStatusBadge)
                         .font(.caption2.weight(.heavy))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(
-                            (screenTime.isShieldingActive ? UnstuffTheme.coral : UnstuffTheme.sage).opacity(0.18),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(screenTime.isShieldingActive ? UnstuffTheme.coral : UnstuffTheme.sage)
+                        .background(appLockBadgeColor.opacity(0.18), in: Capsule())
+                        .foregroundStyle(appLockBadgeColor)
                 }
 
-                Text(screenTime.statusMessage)
-                    .font(.footnote)
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                if !store.isPro {
+                    Text("Lock TikTok, Instagram, and distracting apps every morning until you tidy today's spot. Included in your 7-day free trial.")
+                        .font(.footnote)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
 
-                if screenTime.isEntitlementEnabled {
-                    if !screenTime.isAuthorized {
-                        Button {
-                            HapticsAndAudio.shared.playTap()
-                            Task { await screenTime.requestAuthorization() }
-                        } label: {
-                            Label("Connect Screen Time", systemImage: "checkmark.shield.fill")
-                                .font(.subheadline.weight(.bold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .foregroundStyle(.white)
-                        }
-                        .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
-                    } else {
-                        HStack(spacing: 10) {
+                    Button {
+                        HapticsAndAudio.shared.playTap()
+                        showPaywall = true
+                    } label: {
+                        Label("Unlock App Lock (7-Day Free Trial)", systemImage: "sparkles")
+                            .font(.subheadline.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .foregroundStyle(.white)
+                    }
+                    .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+                } else {
+                    Text(screenTime.statusMessage)
+                        .font(.footnote)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+
+                    if screenTime.isEntitlementEnabled {
+                        if !screenTime.isAuthorized {
                             Button {
                                 HapticsAndAudio.shared.playTap()
-                                showAppPicker = true
+                                Task { await screenTime.requestAuthorization() }
                             } label: {
-                                Label(
-                                    screenTime.selectedAppCount == 0 ? "Choose Apps to Lock" : "Edit Apps (\(screenTime.selectedAppCount))",
-                                    systemImage: "apps.iphone"
-                                )
-                                .font(.subheadline.weight(.bold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .foregroundStyle(.white)
+                                Label("Connect Screen Time", systemImage: "checkmark.shield.fill")
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .foregroundStyle(.white)
                             }
                             .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
-
+                        } else {
+                            // Master App Lock switch (with Kip guilt sheet when turning off!)
                             if screenTime.selectedAppCount > 0 {
+                                Toggle("Daily App Lock Active", isOn: Binding(
+                                    get: { screenTime.isAppLockEnabled || screenTime.isShieldingActive },
+                                    set: { newValue in
+                                        if newValue {
+                                            HapticsAndAudio.shared.playTap()
+                                            profile.accountabilityStyle = .appLock
+                                            try? modelContext.save()
+                                            screenTime.scheduleDailyMorningLock(
+                                                hour: profile.morningLockHour,
+                                                minute: profile.morningLockMinute
+                                            )
+                                            onStateMutated()
+                                        } else {
+                                            pendingDisableReason = .turnOffToggle
+                                        }
+                                    }
+                                ))
+                                .tint(UnstuffTheme.coral)
+                            }
+
+                            HStack(spacing: 10) {
                                 Button {
                                     HapticsAndAudio.shared.playTap()
-                                    if screenTime.isShieldingActive {
-                                        screenTime.removeShield()
-                                        profile.isAppLockShielded = false
-                                    } else {
-                                        screenTime.applyShield()
-                                        profile.isAppLockShielded = true
-                                    }
-                                    try? modelContext.save()
-                                    onStateMutated()
+                                    showAppPicker = true
                                 } label: {
-                                    Text(screenTime.isShieldingActive ? "Unlock" : "Lock Now")
-                                        .font(.subheadline.weight(.bold))
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    Label(
+                                        screenTime.selectedAppCount == 0 ? "Choose Apps to Lock" : "Edit Apps (\(screenTime.selectedAppCount))",
+                                        systemImage: "apps.iphone"
+                                    )
+                                    .font(.subheadline.weight(.bold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .foregroundStyle(.white)
                                 }
-                                .glassEffect(.regular.interactive(), in: Capsule())
-                            }
-                        }
+                                .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
 
-                        if screenTime.selectedAppCount > 0 {
-                            DatePicker(
-                                "Daily Morning Lock",
-                                selection: morningScheduleDate,
-                                displayedComponents: .hourAndMinute
-                            )
-                            .font(.subheadline.weight(.medium))
-                            .padding(.top, 4)
+                                if screenTime.selectedAppCount > 0 {
+                                    Button {
+                                        HapticsAndAudio.shared.playTap()
+                                        if screenTime.isShieldingActive {
+                                            pendingDisableReason = .unlockNow
+                                        } else {
+                                            profile.accountabilityStyle = .appLock
+                                            screenTime.applyShield()
+                                            profile.isAppLockShielded = true
+                                            try? modelContext.save()
+                                            onStateMutated()
+                                        }
+                                    } label: {
+                                        Text(screenTime.isShieldingActive ? "Unlock" : "Lock Now")
+                                            .font(.subheadline.weight(.bold))
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 12)
+                                            .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    }
+                                    .glassEffect(.regular.interactive(), in: Capsule())
+                                }
+                            }
+
+                            if screenTime.selectedAppCount > 0 && (screenTime.isAppLockEnabled || screenTime.isShieldingActive) {
+                                DatePicker(
+                                    "Daily Morning Lock",
+                                    selection: morningScheduleDate,
+                                    displayedComponents: .hourAndMinute
+                                )
+                                .font(.subheadline.weight(.medium))
+                                .padding(.top, 4)
+                            }
                         }
                     }
                 }
@@ -239,39 +334,86 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - 3-Tier Challenge Method, Sound & Accountability Rules
+    private var appLockStatusBadge: String {
+        if !store.isPro { return "PRO" }
+        if !screenTime.isAuthorized { return "SETUP" }
+        if screenTime.isShieldingActive { return "LOCKED" }
+        if screenTime.isAppLockEnabled && screenTime.selectedAppCount > 0 { return "ARMED" }
+        return "OFF"
+    }
+
+    private var appLockBadgeColor: Color {
+        if !store.isPro || screenTime.isShieldingActive { return UnstuffTheme.coral }
+        if screenTime.isAppLockEnabled && screenTime.selectedAppCount > 0 { return UnstuffTheme.sage }
+        return UnstuffTheme.mutedInk(for: colorScheme)
+    }
+
+    private func performReliableDisable(for reason: DisableAppLockReason) {
+        switch reason {
+        case .unlockNow:
+            // Clear active shields immediately while keeping morning schedule armed if desired, OR disable cleanly
+            screenTime.removeShield()
+            profile.isAppLockShielded = false
+        case .turnOffToggle:
+            screenTime.disableAppLock()
+            profile.isAppLockShielded = false
+        case .switchToClutterTax:
+            screenTime.disableAppLock()
+            profile.isAppLockShielded = false
+            profile.accountabilityStyle = .clutterTax
+        }
+        try? modelContext.save()
+        onStateMutated()
+    }
+
+    // MARK: - Pace, Accountability, Audio & Streak-Locked Clutter Tax
 
     private var rulesSection: some View {
         SolidContentCard(cornerRadius: 22, padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("METHOD & SOUND")
+                Text("PACE, ACCOUNTABILITY & SOUND")
                     .font(.caption.weight(.heavy))
                     .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
 
                 VStack(spacing: 8) {
                     ForEach(ChallengeMode.allCases) { mode in
                         let active = profile.challengeMode == mode
+                        let proLocked = ChallengeRules.requiresPro(forMode: mode, isPro: store.isPro)
                         Button {
                             HapticsAndAudio.shared.playTap()
-                            profile.challengeMode = mode
-                            try? modelContext.save()
-                            onStateMutated()
+                            if proLocked {
+                                showPaywall = true
+                            } else {
+                                profile.challengeMode = mode
+                                try? modelContext.save()
+                                onStateMutated()
+                            }
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: mode.symbolName)
                                     .foregroundStyle(active ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
                                     .frame(width: 22)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(mode.title)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                    HStack(spacing: 6) {
+                                        Text(mode.title)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                        if proLocked {
+                                            Text("PRO")
+                                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                                                .foregroundStyle(UnstuffTheme.coral)
+                                        }
+                                    }
                                     Text(mode.badgeText)
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                 }
                                 Spacer()
-                                Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(active ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme).opacity(0.35))
+                                Image(systemName: proLocked ? "lock.fill" : (active ? "checkmark.circle.fill" : "circle"))
+                                    .foregroundStyle((active || proLocked) ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme).opacity(0.35))
                             }
                             .padding(10)
                             .background(
@@ -288,14 +430,34 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Accountability Engine")
                         .font(.subheadline.weight(.semibold))
-                    Text("Switch anytime — Unstuff Pro covers both modes equally.")
+                    Text(store.isPro
+                         ? "Switch anytime — Unstuff Pro covers both modes."
+                         : "Clutter Tax is free forever. App Lock unlocks with Pro (7-day free trial).")
                         .font(.caption)
                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     Picker("Accountability", selection: Binding(
                         get: { profile.accountabilityStyle },
-                        set: {
+                        set: { newStyle in
+                            if newStyle == .appLock && !store.isPro {
+                                HapticsAndAudio.shared.playTap()
+                                showPaywall = true
+                                return
+                            }
+                            if newStyle == .clutterTax && (screenTime.isAppLockEnabled || screenTime.isShieldingActive) {
+                                pendingDisableReason = .switchToClutterTax
+                                return
+                            }
                             HapticsAndAudio.shared.playTap()
-                            profile.accountabilityStyle = $0
+                            profile.accountabilityStyle = newStyle
+                            if newStyle == .clutterTax {
+                                screenTime.disableAppLock()
+                                profile.isAppLockShielded = false
+                            } else if screenTime.isAuthorized && screenTime.selectedAppCount > 0 {
+                                screenTime.scheduleDailyMorningLock(
+                                    hour: profile.morningLockHour,
+                                    minute: profile.morningLockMinute
+                                )
+                            }
                             try? modelContext.save()
                             onStateMutated()
                         }
@@ -322,10 +484,24 @@ struct SettingsView: View {
 
                 Divider()
 
+                // Streak-Locked Clutter Tax Tier
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Skip Clutter Tax Tier")
-                        .font(.subheadline.weight(.semibold))
-                    Text("Only charged if you skip a day to preserve your streak ($0 extra when on track).")
+                    HStack {
+                        Text("Streak Clutter Tax Stake")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        if streakCount > 0 {
+                            Label("LOCKED", systemImage: "lock.fill")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                                .foregroundStyle(UnstuffTheme.coral)
+                        }
+                    }
+                    Text(streakCount > 0
+                         ? "Locked at \(profile.preferredSkipTier.shortPrice) for your \(streakCount)-day streak. Adjustable when starting fresh."
+                         : "Set your stake before your streak begins — locked for the entire streak ($0 extra when on track).")
                         .font(.caption)
                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     Picker("Skip Tier", selection: Binding(
@@ -342,6 +518,8 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(streakCount > 0)
+                    .opacity(streakCount > 0 ? 0.55 : 1.0)
                 }
 
                 Divider()
@@ -382,7 +560,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.isPro ? "Unstuff Pro Active" : "Upgrade to Unstuff Pro")
                             .font(.system(.headline, design: .rounded, weight: .bold))
-                        Text(store.isPro ? "All shells, unlimited seasons & receipt exports unlocked." : "7-day free trial or Launch Lifetime deal.")
+                        Text(store.isPro ? "App Lock, unlimited AI Room Scans, all 5 Kip shells & exports active." : "7-day free trial, then $19.99/yr or $1.99/mo.")
                             .font(.caption)
                             .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                     }

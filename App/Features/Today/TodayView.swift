@@ -37,6 +37,8 @@ struct TodayView: View {
         let upgradedShell: KipShellStage?
         let nextShell: KipShellStage?
         let daysUntilNextShell: Int?
+        let challengeMode: ChallengeMode
+        let bankedSurplus: Int
         let justUnlockedApps: Bool
     }
 
@@ -52,9 +54,6 @@ struct TodayView: View {
     private var now: Date { Date() }
     private var dayNumber: Int { ChallengeRules.dayNumber(startDate: profile.startDate, now: now) }
     private var todayKey: String { ChallengeRules.dayKey(for: now) }
-    private var quotaToday: Int {
-        ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNumber, dailyTidyGoal: profile.dailyTidyGoal)
-    }
 
     private var activeIdea: DailyMission? {
         activeIdeaRecord?.toDailyMission(dayNumber: dayNumber)
@@ -64,12 +63,34 @@ struct TodayView: View {
         Dictionary(grouping: items, by: \.dayNumber)
     }
 
+    private var loggedByDay: [Int: Int] {
+        itemsByDay.mapValues { $0.reduce(0) { $0 + $1.quantity } }
+    }
+
     private var itemsByDayKey: [String: [DeclutteredItem]] {
         Dictionary(grouping: items, by: \.dayKey)
     }
 
     private var skippedDayKeys: Set<String> {
         Set(skips.map(\.dayKey))
+    }
+
+    private var skippedDaySet: Set<Int> {
+        Set(skips.map(\.dayNumber))
+    }
+
+    private var progress: ChallengeProgressSnapshot {
+        ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: loggedByDay,
+            skippedDays: skippedDaySet
+        )
+    }
+
+    private var quotaToday: Int {
+        progress.effectiveQuotaToday
     }
 
     private var todayItems: [DeclutteredItem] {
@@ -81,7 +102,7 @@ struct TodayView: View {
     }
 
     private var remainingToday: Int {
-        max(0, quotaToday - completedToday)
+        progress.remainingToday
     }
 
     private var isDoneToday: Bool {
@@ -97,18 +118,11 @@ struct TodayView: View {
     }
 
     private var clearedDaySet: Set<Int> {
-        var set = Set<Int>()
-        for (day, dayItems) in itemsByDay {
-            let count = dayItems.reduce(0) { $0 + $1.quantity }
-            let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
-            if count >= q { set.insert(day) }
-        }
-        for s in skips { set.insert(s.dayNumber) }
-        return set
+        progress.clearedDays
     }
 
     private var streakCount: Int {
-        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+        progress.streakCount
     }
 
     /// Current Monday-through-Sunday 7-day strip showing exact completed/skipped/pending status.
@@ -132,8 +146,7 @@ struct TodayView: View {
             let loggedQty = (itemsByDayKey[key] ?? []).reduce(0) { $0 + $1.quantity }
             let isSkipped = skippedDayKeys.contains(key)
             let dayNum = ChallengeRules.dayNumber(startDate: profile.startDate, now: date, calendar: cal)
-            let dayQuota = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNum, dailyTidyGoal: profile.dailyTidyGoal)
-            let isCleared = loggedQty >= dayQuota && loggedQty > 0
+            let isCleared = loggedQty > 0 && clearedDaySet.contains(dayNum) && !isSkipped
 
             return WeekDaySlot(
                 id: key,
@@ -279,6 +292,8 @@ struct TodayView: View {
                     upgradedShell: event.upgradedShell,
                     nextShell: event.nextShell,
                     daysUntilNextShell: event.daysUntilNextShell,
+                    challengeMode: event.challengeMode,
+                    bankedSurplus: event.bankedSurplus,
                     isPro: store.isPro,
                     justUnlockedApps: event.justUnlockedApps,
                     onRequestPro: {
@@ -485,9 +500,19 @@ struct TodayView: View {
                             Text("Today's Win Logged!")
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.sage)
-                            Text("Kip is thrilled. View your 30-Day Path or log a bonus win anytime.")
+                            Text(profile.challengeMode.stoppingCue)
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                .fixedSize(horizontal: false, vertical: true)
+                            if profile.challengeMode == .classic30 && progress.bankedAfterToday > 0 {
+                                Label("Sprint Bank: +\(progress.bankedAfterToday) ready", systemImage: "bolt.fill")
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(UnstuffTheme.sage.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(UnstuffTheme.sage)
+                                    .padding(.top, 2)
+                            }
                         } else if let idea = activeIdea {
                             HStack(spacing: 6) {
                                 Text("INSPIRATION PICK · ~\(idea.estimatedMinutes) MIN")
@@ -532,10 +557,22 @@ struct TodayView: View {
                                 .font(.system(.headline, design: .rounded, weight: .bold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
                             Text(profile.challengeMode == .dailyFive
-                                 ? "Snap one pile of 5 (single photo!) or clear items one at a time."
-                                 : "Classic 30: snap items or clear piles until Day \(dayNumber) hits \(quotaToday).")
+                                 ? "Snap one pile of 5 (single photo!) or clear items one at a time. Stop at 5!"
+                                 : (progress.bankAppliedToday > 0
+                                    ? "Momentum Sprint: \(progress.bankAppliedToday) banked \(progress.bankAppliedToday == 1 ? "item" : "items") applied! Log \(remainingToday) more for Day \(dayNumber)."
+                                    : "Momentum Sprint: log \(quotaToday) \(quotaToday == 1 ? "item" : "items") for Day \(dayNumber). Extra items bank forward!"))
                                 .font(.footnote)
                                 .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                .fixedSize(horizontal: false, vertical: true)
+                            if profile.challengeMode == .classic30 && progress.bankedBeforeToday > 0 {
+                                Label("+\(progress.bankedBeforeToday) in Sprint Bank", systemImage: "bolt.fill")
+                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
+                                    .foregroundStyle(UnstuffTheme.coral)
+                                    .padding(.top, 2)
+                            }
                         }
                     }
                     Spacer(minLength: 0)
@@ -632,9 +669,19 @@ struct TodayView: View {
         isDigital: Bool,
         thumbnailData: Data?
     ) {
-        let wasClearedBefore = completedToday >= quotaToday
+        let wasClearedBefore = progress.clearedDays.contains(dayNumber) || skippedToday
         let wasShieldedBefore = screenTime.isShieldingActive
         let shellBefore = KipStateEngine.shellStage(forCompletedDays: clearedDaySet.count)
+
+        var updatedLoggedByDay = loggedByDay
+        updatedLoggedByDay[dayNumber, default: 0] += quantity
+        let afterProgress = ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: updatedLoggedByDay,
+            skippedDays: skippedDaySet
+        )
 
         let item = DeclutteredItem(
             createdAt: Date(),
@@ -658,28 +705,27 @@ struct TodayView: View {
         celebrationPulse += 1
         onStateMutated()
 
-        let newCompletedToday = completedToday + quantity
-        if !wasClearedBefore && newCompletedToday >= quotaToday {
-            let newClearedCount = clearedDaySet.contains(dayNumber) ? clearedDaySet.count : (clearedDaySet.count + 1)
+        if !wasClearedBefore && afterProgress.clearedDays.contains(dayNumber) {
+            let newClearedCount = afterProgress.clearedDays.count
             let rawShellAfter = KipStateEngine.shellStage(forCompletedDays: newClearedCount)
             let shellAfter: KipShellStage = (!store.isPro && ChallengeRules.requiresPro(forShell: rawShellAfter, isPro: false))
                 ? .shoebox
                 : rawShellAfter
             let upgraded = shellAfter > shellBefore ? shellAfter : nil
             let nextInfo = KipStateEngine.nextShellInfo(forCompletedDays: newClearedCount)
-            let updatedClearedSet = clearedDaySet.union([dayNumber])
-            let newStreak = ChallengeRules.computeStreak(completedOrSkippedDays: updatedClearedSet, todayDayNumber: dayNumber)
 
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(320))
                 celebrationEvent = CelebrationPayload(
                     dayNumber: dayNumber,
-                    streakCount: newStreak,
+                    streakCount: afterProgress.streakCount,
                     totalItems: totalItemsCleared + quantity,
                     currentShell: shellAfter,
                     upgradedShell: upgraded,
                     nextShell: nextInfo?.0,
                     daysUntilNextShell: nextInfo?.1,
+                    challengeMode: profile.challengeMode,
+                    bankedSurplus: afterProgress.bankedAfterToday,
                     justUnlockedApps: wasShieldedBefore
                 )
             }

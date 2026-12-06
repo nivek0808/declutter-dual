@@ -15,33 +15,42 @@ public enum ChallengeMode: String, Codable, CaseIterable, Sendable, Identifiable
 
     public var title: String {
         switch self {
-        case .microZones: "The 2-Minute Rule"
+        case .microZones: "The 2-Minute Reset"
         case .dailyFive: "The Daily 5"
-        case .classic30: "30-Day Minimalism Game"
+        case .classic30: "Momentum Sprint"
         }
     }
 
     public var badgeText: String {
         switch self {
-        case .microZones: "TINY HABITS · FREE FOREVER"
-        case .dailyFive: "BEATS DECISION FATIGUE · 150 ITEMS"
-        case .classic30: "PROGRESSIVE OVERLOAD · 465 ITEMS"
+        case .microZones: "HABIT STACKING · FREE FOREVER"
+        case .dailyFive: "BOUNDED CHOICE · 5 ITEMS/DAY"
+        case .classic30: "GOAL-GRADIENT · BANK BONUS ITEMS"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .microZones: "Backed by BJ Fogg's Tiny Habits: 1 small daily win beats activation energy with zero burnout."
-        case .dailyFive: "Caps daily choices at 5 items (or 1 quick bag) so willpower stays fresh — ~10 full bags in 30 days."
-        case .classic30: "Day 1 = 1 item … Day 30 = 30 items. Starts effortless and rides momentum into a full home reset."
+        case .microZones: "Clear one tiny spot for 2 minutes after an existing daily routine. Cuts starting friction to almost zero."
+        case .dailyFive: "Remove 5 items a day — no timer, no room-by-room stress. Hit 5 and Kip tells you to stop before burnout."
+        case .classic30: "1 item Day 1, 2 on Day 2, scaling to Day 30. Extra items on high-energy days bank forward!"
         }
     }
 
     public var methodAttribution: String {
         switch self {
-        case .microZones: "BJ Fogg Tiny Habits / 2-Minute Rule"
-        case .dailyFive: "Decision-Fatigue Bounded Purge"
-        case .classic30: "30-Day Minimalism Game (Progressive Overload)"
+        case .microZones: "Habit Stacking & Friction Reduction (BJ Fogg / James Clear)"
+        case .dailyFive: "Bounded Choice & Stopping Cues (Barry Schwartz)"
+        case .classic30: "Goal-Gradient Effect (Escalating Sprint)"
+        }
+    }
+
+    /// Explicit stopping cue shown upon finishing today's goal to prevent Day-1 burnout.
+    public var stoppingCue: String {
+        switch self {
+        case .microZones: "2 minutes done — put the phone down and enjoy the calmer space."
+        case .dailyFive: "You hit 5 — stop here for today. Ending while it still feels easy is how habits stick."
+        case .classic30: "Today's sprint target cleared! Any extra items you log today bank forward for tougher days."
         }
     }
 
@@ -50,6 +59,92 @@ public enum ChallengeMode: String, Codable, CaseIterable, Sendable, Identifiable
         case .microZones: "sparkles"
         case .dailyFive: "square.stack.3d.up.fill"
         case .classic30: "flame.fill"
+        }
+    }
+}
+
+/// Implementation Intention ("if-then" routine anchor) based on Peter Gollwitzer's habit research.
+public enum DailyTriggerAnchor: String, Codable, CaseIterable, Sendable, Identifiable {
+    case afterCoffee
+    case afterLunch
+    case afterWork
+    case beforeBed
+
+    public var id: String { rawValue }
+
+    public static func fromStored(_ raw: String) -> DailyTriggerAnchor {
+        DailyTriggerAnchor(rawValue: raw) ?? .afterCoffee
+    }
+
+    public var title: String {
+        switch self {
+        case .afterCoffee: "After morning coffee"
+        case .afterLunch: "Right after lunch"
+        case .afterWork: "Right after work"
+        case .beforeBed: "Before brushing teeth"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .afterCoffee: "After Coffee"
+        case .afterLunch: "After Lunch"
+        case .afterWork: "After Work"
+        case .beforeBed: "Before Bed"
+        }
+    }
+
+    public var timeLabel: String {
+        switch self {
+        case .afterCoffee: "8:30 AM"
+        case .afterLunch: "1:00 PM"
+        case .afterWork: "5:30 PM"
+        case .beforeBed: "9:00 PM"
+        }
+    }
+
+    public var defaultHour: Int {
+        switch self {
+        case .afterCoffee: 8
+        case .afterLunch: 13
+        case .afterWork: 17
+        case .beforeBed: 21
+        }
+    }
+
+    public var defaultMinute: Int {
+        switch self {
+        case .afterCoffee: 30
+        case .afterLunch: 0
+        case .afterWork: 30
+        case .beforeBed: 0
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .afterCoffee: "cup.and.saucer.fill"
+        case .afterLunch: "fork.knife"
+        case .afterWork: "briefcase.fill"
+        case .beforeBed: "moon.stars.fill"
+        }
+    }
+
+    public var notificationTitle: String {
+        switch self {
+        case .afterCoffee: "Coffee finished? 2-minute reset"
+        case .afterLunch: "Post-lunch 2-minute reset"
+        case .afterWork: "Workday done? Unwind in 2 minutes"
+        case .beforeBed: "Quick 2-minute reset before bed"
+        }
+    }
+
+    public var notificationBody: String {
+        switch self {
+        case .afterCoffee: "Your daily cue is here — clear one tiny spot while momentum is fresh."
+        case .afterLunch: "Before jumping back into the afternoon, clear one small spot for Kip."
+        case .afterWork: "Clear one tiny surface as your transition into a calmer evening."
+        case .beforeBed: "Tidy one tiny spot before brushing your teeth and wake up lighter."
         }
     }
 }

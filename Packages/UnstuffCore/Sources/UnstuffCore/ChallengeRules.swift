@@ -122,4 +122,130 @@ public struct ChallengeRules: Sendable {
         let d = comps.day ?? 1
         return String(format: "%04d-%02d-%02d", y, m, d)
     }
+
+    /// Evaluates full progress across days `1...currentDay`, including Momentum Sprint surplus banking.
+    /// In Momentum Sprint (`classic30`), surplus items cleared on high-energy days bank forward to reduce
+    /// future escalation targets — while still requiring at least 1 logged check-in per day so daily
+    /// accountability (App Lock & Clutter Tax) remains intact.
+    public static func evaluateProgress(
+        mode: ChallengeMode,
+        currentDay: Int,
+        dailyTidyGoal: Int = 5,
+        loggedByDay: [Int: Int],
+        skippedDays: Set<Int>
+    ) -> ChallengeProgressSnapshot {
+        let clampedToday = max(1, currentDay)
+        let maxTrackedDay = max(
+            clampedToday,
+            max(loggedByDay.keys.max() ?? 1, skippedDays.max() ?? 1)
+        )
+
+        var clearedDays = Set<Int>()
+        var bank = 0
+        var bankedBeforeToday = 0
+        var bankedAfterToday = 0
+        var bankAppliedToday = 0
+        var effectiveQuotaToday = quota(mode: mode, dayNumber: clampedToday, dailyTidyGoal: dailyTidyGoal)
+        let baseQuotaToday = effectiveQuotaToday
+        let loggedToday = max(0, loggedByDay[clampedToday] ?? 0)
+
+        for day in 1...maxTrackedDay {
+            let dayQuota = quota(mode: mode, dayNumber: day, dailyTidyGoal: dailyTidyGoal)
+            let logged = max(0, loggedByDay[day] ?? 0)
+            let isSkipped = skippedDays.contains(day)
+
+            if day == clampedToday {
+                bankedBeforeToday = bank
+                if mode == .classic30 {
+                    // Banked items reduce today's target, but never below 1 required daily check-in.
+                    effectiveQuotaToday = max(1, dayQuota - bank)
+                    bankAppliedToday = max(0, dayQuota - effectiveQuotaToday)
+                } else {
+                    effectiveQuotaToday = dayQuota
+                    bankAppliedToday = 0
+                }
+            }
+
+            if isSkipped {
+                clearedDays.insert(day)
+                if mode == .classic30 && logged > 0 {
+                    bank += logged
+                }
+            } else if mode == .classic30 {
+                if logged >= dayQuota {
+                    clearedDays.insert(day)
+                    bank += (logged - dayQuota)
+                } else if logged >= 1 {
+                    let neededFromBank = dayQuota - logged
+                    if bank >= neededFromBank {
+                        clearedDays.insert(day)
+                        bank -= neededFromBank
+                    }
+                }
+            } else {
+                if logged >= dayQuota {
+                    clearedDays.insert(day)
+                }
+            }
+
+            if day == clampedToday {
+                bankedAfterToday = bank
+            }
+        }
+
+        let remainingToday: Int
+        if skippedDays.contains(clampedToday) {
+            remainingToday = 0
+        } else {
+            remainingToday = max(0, effectiveQuotaToday - loggedToday)
+        }
+
+        let streak = computeStreak(completedOrSkippedDays: clearedDays, todayDayNumber: clampedToday)
+
+        return ChallengeProgressSnapshot(
+            clearedDays: clearedDays,
+            baseQuotaToday: baseQuotaToday,
+            effectiveQuotaToday: effectiveQuotaToday,
+            loggedToday: loggedToday,
+            remainingToday: remainingToday,
+            bankedBeforeToday: bankedBeforeToday,
+            bankedAfterToday: bankedAfterToday,
+            bankAppliedToday: bankAppliedToday,
+            streakCount: streak
+        )
+    }
+}
+
+public struct ChallengeProgressSnapshot: Sendable, Equatable {
+    public let clearedDays: Set<Int>
+    public let baseQuotaToday: Int
+    public let effectiveQuotaToday: Int
+    public let loggedToday: Int
+    public let remainingToday: Int
+    public let bankedBeforeToday: Int
+    public let bankedAfterToday: Int
+    public let bankAppliedToday: Int
+    public let streakCount: Int
+
+    public init(
+        clearedDays: Set<Int>,
+        baseQuotaToday: Int,
+        effectiveQuotaToday: Int,
+        loggedToday: Int,
+        remainingToday: Int,
+        bankedBeforeToday: Int,
+        bankedAfterToday: Int,
+        bankAppliedToday: Int,
+        streakCount: Int
+    ) {
+        self.clearedDays = clearedDays
+        self.baseQuotaToday = baseQuotaToday
+        self.effectiveQuotaToday = effectiveQuotaToday
+        self.loggedToday = loggedToday
+        self.remainingToday = remainingToday
+        self.bankedBeforeToday = bankedBeforeToday
+        self.bankedAfterToday = bankedAfterToday
+        self.bankAppliedToday = bankAppliedToday
+        self.streakCount = streakCount
+    }
 }

@@ -23,6 +23,7 @@ struct OnboardingFlow: View {
     @State private var selectedMode: ChallengeMode = .microZones
     @State private var selectedStyle: AccountabilityStyle? = nil
     @State private var selectedSkipTier: SkipTier = .tier2
+    @State private var selectedTrigger: DailyTriggerAnchor = .afterCoffee
     @State private var remindersEnabled = false
     @State private var showAppPicker = false
 
@@ -509,57 +510,110 @@ struct OnboardingFlow: View {
         }
     }
 
-    // MARK: - Beat 5: Gentle Reminders
+    // MARK: - Beat 5: Implementation Intention (Routine Anchor + Reminders)
 
     private var remindersBeat: some View {
-        VStack(spacing: 22) {
-            KipMascotView(
-                shell: .shoebox,
-                mood: .eager,
-                size: 192,
-                onTap: {
-                    HapticsAndAudio.shared.playKipBoop()
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                KipMascotView(
+                    shell: .shoebox,
+                    mood: .eager,
+                    size: 138,
+                    onTap: {
+                        HapticsAndAudio.shared.playKipBoop()
+                    }
+                )
+                .opacity(revealStage >= 1 ? 1 : 0)
+                .scaleEffect(revealStage >= 1 ? 1 : 0.90)
+
+                VStack(spacing: 6) {
+                    Text("When will you do your 2 minutes?")
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                        .multilineTextAlignment(.center)
+                        .opacity(revealStage >= 2 ? 1 : 0)
+                        .offset(y: revealStage >= 2 ? 0 : 12)
+
+                    Text("Tying a new habit to an existing daily routine makes you 2x more likely to follow through.")
+                        .font(.subheadline)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 8)
+                        .opacity(revealStage >= 2 ? 1 : 0)
                 }
-            )
-            .opacity(revealStage >= 1 ? 1 : 0)
-            .scaleEffect(revealStage >= 1 ? 1 : 0.90)
 
-            VStack(spacing: 8) {
-                Text("Want a quick nudge before midnight?")
-                    .font(.system(.title, design: .rounded, weight: .heavy))
-                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                    .multilineTextAlignment(.center)
-                    .opacity(revealStage >= 2 ? 1 : 0)
-                    .offset(y: revealStage >= 2 ? 0 : 14)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(DailyTriggerAnchor.allCases) { anchor in
+                        let selected = selectedTrigger == anchor
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                selectedTrigger = anchor
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Image(systemName: anchor.symbolName)
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(selected ? UnstuffTheme.coral : UnstuffTheme.kraftDark)
+                                    Spacer()
+                                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                        .font(.subheadline)
+                                        .foregroundStyle(selected ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme).opacity(0.35))
+                                }
 
-                Text("Kip only pings you if you haven't cleared your 2-minute spot yet.")
-                    .font(.body)
-                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .opacity(revealStage >= 3 ? 1 : 0)
-                    .offset(y: revealStage >= 3 ? 0 : 10)
-            }
-
-            VStack(spacing: 10) {
-                primaryButton("Turn On Reminders") {
-                    Task {
-                        remindersEnabled = await NotificationScheduler.shared.requestAuthorization()
-                        advance(to: 6)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(anchor.title)
+                                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(anchor.timeLabel)
+                                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(selected ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(13)
+                            .background(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(UnstuffTheme.cardSurface(for: colorScheme))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(
+                                        selected ? UnstuffTheme.coral : UnstuffTheme.cardBorder(for: colorScheme),
+                                        lineWidth: selected ? 2 : 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .opacity(revealStage >= 3 ? 1 : 0)
+                .offset(y: revealStage >= 3 ? 0 : 12)
 
-                Button("Not Now") {
-                    remindersEnabled = false
-                    advance(to: 6)
+                VStack(spacing: 8) {
+                    primaryButton("Remind Me \(selectedTrigger.shortLabel)") {
+                        Task {
+                            remindersEnabled = await NotificationScheduler.shared.requestAuthorization()
+                            advance(to: 6)
+                        }
+                    }
+
+                    Button("Skip Reminders") {
+                        remindersEnabled = false
+                        advance(to: 6)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                    .padding(.vertical, 6)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                .padding(.vertical, 6)
+                .padding(.top, 2)
+                .opacity(revealStage >= 4 ? 1 : 0)
+                .offset(y: revealStage >= 4 ? 0 : 10)
             }
-            .padding(.top, 4)
-            .opacity(revealStage >= 4 ? 1 : 0)
-            .offset(y: revealStage >= 4 ? 0 : 10)
+            .padding(.vertical, 4)
         }
     }
 
@@ -735,6 +789,7 @@ struct OnboardingFlow: View {
         profile.dailyTidyGoal = 5
         profile.accountabilityStyle = effectiveStyle
         profile.preferredSkipTier = selectedSkipTier
+        profile.triggerAnchor = selectedTrigger
         profile.remindersEnabled = remindersEnabled
         profile.hasCompletedOnboarding = true
         try? modelContext.save()

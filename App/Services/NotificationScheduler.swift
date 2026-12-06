@@ -21,18 +21,19 @@ final class NotificationScheduler {
         enabled: Bool,
         dayNumber: Int,
         remainingToday: Int,
-        skipTier: SkipTier
+        skipTier: SkipTier,
+        triggerAnchor: DailyTriggerAnchor = .afterCoffee
     ) async {
         center.removeAllPendingNotificationRequests()
         guard enabled else { return }
 
-        // Morning nudge every day (9:00 AM)
+        // Implementation Intention ("if-then") routine anchor nudge every day
         scheduleCalendarNotification(
-            id: "unstuff.morning",
-            hour: 9,
-            minute: 0,
-            title: "Kip is awake",
-            body: "Fresh day, lighter space. 2 minutes keeps your momentum rolling."
+            id: "unstuff.anchor",
+            hour: triggerAnchor.defaultHour,
+            minute: triggerAnchor.defaultMinute,
+            title: triggerAnchor.notificationTitle,
+            body: triggerAnchor.notificationBody
         )
 
         // Next-day fallback evening nudges so users who forget to open the app tomorrow still get streak savers!

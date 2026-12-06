@@ -11,6 +11,8 @@ struct DayCelebrationSheet: View {
     let upgradedShell: KipShellStage?
     let nextShell: KipShellStage?
     let daysUntilNextShell: Int?
+    var challengeMode: ChallengeMode = .microZones
+    var bankedSurplus: Int = 0
     var isPro: Bool = true
     var justUnlockedApps: Bool = false
     var onRequestPro: (() -> Void)? = nil
@@ -33,6 +35,21 @@ struct DayCelebrationSheet: View {
         !isPro && (streakCount == 1 || streakCount == 3 || streakCount >= 5 || upgradedShell != nil)
     }
 
+    private var stoppingCueIcon: String {
+        switch challengeMode {
+        case .microZones: "checkmark.seal.fill"
+        case .dailyFive: "hand.raised.fill"
+        case .classic30: "bolt.fill"
+        }
+    }
+
+    private var stoppingCueText: String {
+        if challengeMode == .classic30 && bankedSurplus > 0 {
+            return "\(bankedSurplus) bonus \(bankedSurplus == 1 ? "item" : "items") banked for tougher sprint days ahead!"
+        }
+        return challengeMode.stoppingCue
+    }
+
     var body: some View {
         ZStack {
             UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
@@ -43,13 +60,13 @@ struct DayCelebrationSheet: View {
                     .allowsHitTesting(false)
             }
 
-            VStack(spacing: 18) {
-                Spacer(minLength: 6)
+            VStack(spacing: 16) {
+                Spacer(minLength: 4)
 
                 KipMascotView(
                     shell: upgradedShell ?? currentShell,
                     mood: .celebrating,
-                    size: 196,
+                    size: 184,
                     celebrationPulse: pulse,
                     onTap: {
                         HapticsAndAudio.shared.playKipBoop()
@@ -95,6 +112,29 @@ struct DayCelebrationSheet: View {
                 Text(MissionLibrary.bagEquivalentText(forItems: totalItemsCleared))
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .foregroundStyle(UnstuffTheme.sage)
+
+                // Explicit Behavioral Stopping Cue (prevents Day-1 burnout & reinforces habit loop)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: stoppingCueIcon)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(challengeMode == .classic30 ? UnstuffTheme.coral : UnstuffTheme.sage)
+                        .padding(.top, 2)
+                    Text(stoppingCueText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(UnstuffTheme.cardSurface(for: colorScheme))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 1)
+                        )
+                )
 
                 if shouldShowProBridge, let onRequestPro {
                     Button {

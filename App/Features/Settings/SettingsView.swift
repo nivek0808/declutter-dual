@@ -40,20 +40,24 @@ struct SettingsView: View {
         ChallengeRules.dayNumber(startDate: profile.startDate)
     }
 
+    private var progress: ChallengeProgressSnapshot {
+        let loggedByDay = Dictionary(grouping: items, by: \.dayNumber)
+            .mapValues { $0.reduce(0) { $0 + $1.quantity } }
+        return ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: loggedByDay,
+            skippedDays: Set(skips.map(\.dayNumber))
+        )
+    }
+
     private var clearedDaySet: Set<Int> {
-        var set = Set<Int>()
-        let grouped = Dictionary(grouping: items, by: \.dayNumber)
-        for (day, dayItems) in grouped {
-            let count = dayItems.reduce(0) { $0 + $1.quantity }
-            let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
-            if count >= q { set.insert(day) }
-        }
-        for s in skips { set.insert(s.dayNumber) }
-        return set
+        progress.clearedDays
     }
 
     private var streakCount: Int {
-        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+        progress.streakCount
     }
 
     private var unlockedShell: KipShellStage {
@@ -524,7 +528,56 @@ struct SettingsView: View {
 
                 Divider()
 
-                Toggle("Midnight & Evening Nudges", isOn: Binding(
+                // Implementation Intention: Daily Routine Anchor
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Daily Routine Trigger")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(profile.triggerAnchor.timeLabel)
+                            .font(.system(.caption, design: .rounded, weight: .heavy))
+                            .foregroundStyle(UnstuffTheme.coral)
+                    }
+                    Text("Anchors Kip's daily cue to an existing routine so you follow through without willpower.")
+                        .font(.caption)
+                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(DailyTriggerAnchor.allCases) { anchor in
+                            let active = profile.triggerAnchor == anchor
+                            Button {
+                                HapticsAndAudio.shared.playTap()
+                                profile.triggerAnchor = anchor
+                                try? modelContext.save()
+                                onStateMutated()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: anchor.symbolName)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(active ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
+                                    Text(anchor.shortLabel)
+                                        .font(.system(.caption, design: .rounded, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(active ? UnstuffTheme.coral.opacity(0.12) : UnstuffTheme.canvas(for: colorScheme))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(active ? UnstuffTheme.coral : UnstuffTheme.cardBorder(for: colorScheme), lineWidth: active ? 1.5 : 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Toggle("Daily Routine & Evening Nudges", isOn: Binding(
                     get: { profile.remindersEnabled },
                     set: { newValue in
                         Task {

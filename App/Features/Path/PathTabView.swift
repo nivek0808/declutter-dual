@@ -29,19 +29,26 @@ struct PathTabView: View {
         Set(skips.map(\.dayNumber))
     }
 
+    private var loggedByDay: [Int: Int] {
+        itemsByDay.mapValues { $0.reduce(0) { $0 + $1.quantity } }
+    }
+
+    private var progress: ChallengeProgressSnapshot {
+        ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: loggedByDay,
+            skippedDays: skippedDaySet
+        )
+    }
+
     private var clearedDaySet: Set<Int> {
-        var set = Set<Int>()
-        for (day, dayItems) in itemsByDay {
-            let count = dayItems.reduce(0) { $0 + $1.quantity }
-            let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
-            if count >= q { set.insert(day) }
-        }
-        for s in skips { set.insert(s.dayNumber) }
-        return set
+        progress.clearedDays
     }
 
     private var streakCount: Int {
-        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+        progress.streakCount
     }
 
     private var effectiveShell: KipShellStage {
@@ -111,6 +118,19 @@ struct PathTabView: View {
                     .padding(.vertical, 6)
                     .background(UnstuffTheme.coral.opacity(0.12), in: Capsule())
                     .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                }
+
+                if profile.challengeMode == .classic30 && progress.bankedAfterToday > 0 {
+                    Divider()
+                    HStack(spacing: 8) {
+                        Image(systemName: "bolt.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(UnstuffTheme.sage)
+                        Text("Sprint Bank: +\(progress.bankedAfterToday) bonus \(progress.bankedAfterToday == 1 ? "item" : "items") ready for tougher days")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(UnstuffTheme.sage)
+                        Spacer()
+                    }
                 }
 
                 if let (nextShell, daysLeft) = nextShellInfo {

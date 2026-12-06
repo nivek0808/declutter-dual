@@ -119,34 +119,33 @@ struct RootView: View {
         let now = Date()
         let dayNumber = ChallengeRules.dayNumber(startDate: profile.startDate, now: now)
         let todayKey = ChallengeRules.dayKey(for: now)
-        let quota = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNumber, dailyTidyGoal: profile.dailyTidyGoal)
+
+        let skippedToday = skips.contains { $0.dayKey == todayKey }
+        let loggedByDay = Dictionary(grouping: items, by: \.dayNumber)
+            .mapValues { $0.reduce(0) { $0 + $1.quantity } }
+        let skippedDaySet = Set(skips.map(\.dayNumber))
+
+        let progress = ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: loggedByDay,
+            skippedDays: skippedDaySet
+        )
 
         let completedToday = items
             .filter { $0.dayKey == todayKey }
             .reduce(0) { $0 + $1.quantity }
+        let effectiveQuota = progress.effectiveQuotaToday
+        let clearedDays = progress.clearedDays
+        let streak = progress.streakCount
 
-        let skippedToday = skips.contains { $0.dayKey == todayKey }
-
-        var clearedDays = Set<Int>()
-        let itemsByDay = Dictionary(grouping: items, by: \.dayNumber)
-        for (day, dayItems) in itemsByDay {
-            let count = dayItems.reduce(0) { $0 + $1.quantity }
-            let dayQuota = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
-            if count >= dayQuota {
-                clearedDays.insert(day)
-            }
-        }
-        for skip in skips {
-            clearedDays.insert(skip.dayNumber)
-        }
-
-        let streak = ChallengeRules.computeStreak(completedOrSkippedDays: clearedDays, todayDayNumber: dayNumber)
         let ledger = ReceiptLedger.summarize(
             items: items.map { ReceiptEntryInput(quantity: $0.quantity, category: $0.category, fate: $0.fate, lootCents: $0.lootCents) },
             skips: skips.map { SkipTaxInput(amountCents: $0.amountCents, dayNumber: $0.dayNumber) }
         )
 
-        if completedToday >= quota || skippedToday {
+        if progress.remainingToday == 0 || skippedToday {
             ScreenTimeBridge.shared.removeShield()
             profile.isAppLockShielded = false
         }
@@ -155,7 +154,7 @@ struct RootView: View {
             updatedAt: now,
             dayNumber: dayNumber,
             completedToday: completedToday,
-            quotaToday: quota,
+            quotaToday: effectiveQuota,
             totalItemsDissolved: ledger.totalItemsDissolved,
             totalLootCents: ledger.totalLootCents,
             totalSkipTaxCents: ledger.totalSkipTaxCents,
@@ -174,7 +173,7 @@ struct RootView: View {
         let kip = KipStateEngine.evaluate(
             daysCompleted: clearedDays.count,
             completedToday: completedToday,
-            quotaToday: quota,
+            quotaToday: effectiveQuota,
             hourOfDay: hour,
             skippedToday: skippedToday
         )
@@ -184,8 +183,9 @@ struct RootView: View {
             await NotificationScheduler.shared.rescheduleDailyNudges(
                 enabled: profile.remindersEnabled,
                 dayNumber: dayNumber,
-                remainingToday: snapshot.remainingToday,
-                skipTier: profile.preferredSkipTier
+                remainingToday: progress.remainingToday,
+                skipTier: profile.preferredSkipTier,
+                triggerAnchor: profile.triggerAnchor
             )
         }
     }

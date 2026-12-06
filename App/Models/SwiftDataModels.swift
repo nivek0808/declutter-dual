@@ -17,6 +17,7 @@ final class UserProfile {
     var isAppLockShielded: Bool
     var lastFreeEscapeDayKey: String?
     var missionSwapOffset: Int = 0
+    var triggerAnchorRaw: String = DailyTriggerAnchor.afterCoffee.rawValue
 
     init(
         id: UUID = UUID(),
@@ -31,7 +32,8 @@ final class UserProfile {
         remindersEnabled: Bool = false,
         isAppLockShielded: Bool = false,
         lastFreeEscapeDayKey: String? = nil,
-        missionSwapOffset: Int = 0
+        missionSwapOffset: Int = 0,
+        triggerAnchor: DailyTriggerAnchor = .afterCoffee
     ) {
         self.id = id
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -46,6 +48,7 @@ final class UserProfile {
         self.isAppLockShielded = isAppLockShielded
         self.lastFreeEscapeDayKey = lastFreeEscapeDayKey
         self.missionSwapOffset = missionSwapOffset
+        self.triggerAnchorRaw = triggerAnchor.rawValue
     }
 
     var challengeMode: ChallengeMode {
@@ -61,6 +64,11 @@ final class UserProfile {
     var preferredSkipTier: SkipTier {
         get { SkipTier(rawValue: preferredSkipTierRaw) ?? .tier2 }
         set { preferredSkipTierRaw = newValue.rawValue }
+    }
+
+    var triggerAnchor: DailyTriggerAnchor {
+        get { DailyTriggerAnchor.fromStored(triggerAnchorRaw) }
+        set { triggerAnchorRaw = newValue.rawValue }
     }
 }
 

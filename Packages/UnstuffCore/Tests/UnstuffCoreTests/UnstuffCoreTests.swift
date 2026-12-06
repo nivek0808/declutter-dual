@@ -180,4 +180,80 @@ final class UnstuffCoreTests: XCTestCase {
         XCTAssertEqual(skippedMultiple.dayNumber, 4)
         XCTAssertEqual(skippedMultiple.streakCount, 0)
     }
+
+    func testDailyTriggerAnchorDefaultsAndMigration() {
+        XCTAssertEqual(DailyTriggerAnchor.allCases.count, 4)
+        XCTAssertEqual(DailyTriggerAnchor.fromStored("afterCoffee"), .afterCoffee)
+        XCTAssertEqual(DailyTriggerAnchor.fromStored("afterWork"), .afterWork)
+        XCTAssertEqual(DailyTriggerAnchor.fromStored("beforeBed"), .beforeBed)
+        XCTAssertEqual(DailyTriggerAnchor.fromStored("invalid"), .afterCoffee)
+
+        for anchor in DailyTriggerAnchor.allCases {
+            XCTAssertFalse(anchor.title.isEmpty)
+            XCTAssertFalse(anchor.notificationTitle.isEmpty)
+            XCTAssertFalse(anchor.notificationBody.isEmpty)
+            XCTAssertGreaterThanOrEqual(anchor.defaultHour, 0)
+            XCTAssertLessThan(anchor.defaultHour, 24)
+        }
+
+        for mode in ChallengeMode.allCases {
+            XCTAssertFalse(mode.stoppingCue.isEmpty)
+        }
+    }
+
+    func testMomentumSprintBankCarriesForwardAndRequiresDailyCheckIn() {
+        // Day 1 (quota 1): user clears 6 items -> +5 banked
+        // Day 2 (quota 2): user clears 1 item -> uses 1 from bank -> Day 2 cleared, +4 left
+        // Day 3 (quota 3): 0 logged so far -> effective target drops to 1 (daily check-in required!), 2 applied from bank
+        let day3Pending = ChallengeRules.evaluateProgress(
+            mode: .classic30,
+            currentDay: 3,
+            loggedByDay: [1: 6, 2: 1],
+            skippedDays: []
+        )
+        XCTAssertEqual(day3Pending.clearedDays, [1, 2])
+        XCTAssertEqual(day3Pending.streakCount, 2)
+        XCTAssertEqual(day3Pending.baseQuotaToday, 3)
+        XCTAssertEqual(day3Pending.effectiveQuotaToday, 1)
+        XCTAssertEqual(day3Pending.bankAppliedToday, 2)
+        XCTAssertEqual(day3Pending.remainingToday, 1)
+        XCTAssertEqual(day3Pending.bankedBeforeToday, 4)
+        XCTAssertEqual(day3Pending.bankedAfterToday, 4)
+
+        // Once user logs 1 item on Day 3, Day 3 clears and consumes 2 from bank -> +2 left
+        let day3Done = ChallengeRules.evaluateProgress(
+            mode: .classic30,
+            currentDay: 3,
+            loggedByDay: [1: 6, 2: 1, 3: 1],
+            skippedDays: []
+        )
+        XCTAssertEqual(day3Done.clearedDays, [1, 2, 3])
+        XCTAssertEqual(day3Done.streakCount, 3)
+        XCTAssertEqual(day3Done.remainingToday, 0)
+        XCTAssertEqual(day3Done.bankedAfterToday, 2)
+
+        // Partial bank on Day 10 (quota 10, bank 4) -> requires 6 today
+        let day10Partial = ChallengeRules.evaluateProgress(
+            mode: .classic30,
+            currentDay: 10,
+            loggedByDay: [1: 5, 10: 2],
+            skippedDays: []
+        )
+        XCTAssertEqual(day10Partial.baseQuotaToday, 10)
+        XCTAssertEqual(day10Partial.bankedBeforeToday, 4)
+        XCTAssertEqual(day10Partial.effectiveQuotaToday, 6)
+        XCTAssertEqual(day10Partial.remainingToday, 4)
+        XCTAssertFalse(day10Partial.clearedDays.contains(10))
+
+        // Non-Sprint modes never bank surplus items
+        let dailyFive = ChallengeRules.evaluateProgress(
+            mode: .dailyFive,
+            currentDay: 2,
+            loggedByDay: [1: 10, 2: 1],
+            skippedDays: []
+        )
+        XCTAssertEqual(dailyFive.bankedBeforeToday, 0)
+        XCTAssertEqual(dailyFive.effectiveQuotaToday, 5)
+        XCTAssertEqual(dailyFive.remainingToday, 4)
+    }
 }

@@ -12,6 +12,7 @@ struct DayCelebrationSheet: View {
     let nextShell: KipShellStage?
     let daysUntilNextShell: Int?
     var isPro: Bool = true
+    var justUnlockedApps: Bool = false
     var onRequestPro: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -57,6 +58,15 @@ struct DayCelebrationSheet: View {
                 )
 
                 VStack(spacing: 8) {
+                    if justUnlockedApps {
+                        Label("Apps Unlocked — You Earned Your Screen Time!", systemImage: "lock.open.fill")
+                            .font(.system(.caption, design: .rounded, weight: .heavy))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(UnstuffTheme.sage.opacity(0.16), in: Capsule())
+                            .foregroundStyle(UnstuffTheme.sage)
+                    }
+
                     Text(headline.title)
                         .font(.system(size: 30, weight: .heavy, design: .rounded))
                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))

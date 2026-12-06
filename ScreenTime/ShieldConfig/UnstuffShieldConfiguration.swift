@@ -30,7 +30,7 @@ final class UnstuffShieldConfiguration: ShieldConfigurationDataSource {
             backgroundBlurStyle: .systemUltraThinMaterial,
             backgroundColor: UIColor(red: 0.980, green: 0.965, blue: 0.941, alpha: 0.96),
             title: ShieldConfiguration.Label(
-                text: "Kip locked \(targetName) 🦀",
+                text: "Kip locked \(targetName)",
                 color: UIColor(red: 0.12, green: 0.10, blue: 0.09, alpha: 1.0)
             ),
             subtitle: ShieldConfiguration.Label(

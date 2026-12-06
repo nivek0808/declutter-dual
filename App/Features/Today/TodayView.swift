@@ -37,6 +37,16 @@ struct TodayView: View {
         let upgradedShell: KipShellStage?
         let nextShell: KipShellStage?
         let daysUntilNextShell: Int?
+        let justUnlockedApps: Bool
+    }
+
+    private struct WeekDaySlot: Identifiable {
+        let id: String
+        let label: String
+        let isToday: Bool
+        let isCleared: Bool
+        let isSkipped: Bool
+        let isFuture: Bool
     }
 
     private var now: Date { Date() }
@@ -54,8 +64,16 @@ struct TodayView: View {
         Dictionary(grouping: items, by: \.dayNumber)
     }
 
+    private var itemsByDayKey: [String: [DeclutteredItem]] {
+        Dictionary(grouping: items, by: \.dayKey)
+    }
+
+    private var skippedDayKeys: Set<String> {
+        Set(skips.map(\.dayKey))
+    }
+
     private var todayItems: [DeclutteredItem] {
-        items.filter { $0.dayKey == todayKey }
+        itemsByDayKey[todayKey] ?? []
     }
 
     private var completedToday: Int {
@@ -66,12 +84,16 @@ struct TodayView: View {
         max(0, quotaToday - completedToday)
     }
 
+    private var isDoneToday: Bool {
+        remainingToday == 0 || skippedToday
+    }
+
     private var totalItemsCleared: Int {
         items.reduce(0) { $0 + $1.quantity }
     }
 
     private var skippedToday: Bool {
-        skips.contains { $0.dayKey == todayKey }
+        skippedDayKeys.contains(todayKey)
     }
 
     private var clearedDaySet: Set<Int> {
@@ -87,6 +109,41 @@ struct TodayView: View {
 
     private var streakCount: Int {
         ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+    }
+
+    /// Current Monday-through-Sunday 7-day strip showing exact completed/skipped/pending status.
+    private var currentWeekSlots: [WeekDaySlot] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        cal.firstWeekday = 2 // Monday
+        let todayStart = cal.startOfDay(for: now)
+        let weekday = cal.component(.weekday, from: todayStart)
+        let daysFromMonday = (weekday + 5) % 7
+        guard let monday = cal.date(byAdding: .day, value: -daysFromMonday, to: todayStart) else {
+            return []
+        }
+
+        let labels = ["M", "T", "W", "T", "F", "S", "S"]
+        return (0..<7).compactMap { offset in
+            guard let date = cal.date(byAdding: .day, value: offset, to: monday) else { return nil }
+            let key = ChallengeRules.dayKey(for: date, calendar: cal)
+            let isToday = (key == todayKey)
+            let isFuture = date > todayStart
+            let loggedQty = (itemsByDayKey[key] ?? []).reduce(0) { $0 + $1.quantity }
+            let isSkipped = skippedDayKeys.contains(key)
+            let dayNum = ChallengeRules.dayNumber(startDate: profile.startDate, now: date, calendar: cal)
+            let dayQuota = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: dayNum, dailyTidyGoal: profile.dailyTidyGoal)
+            let isCleared = loggedQty >= dayQuota && loggedQty > 0
+
+            return WeekDaySlot(
+                id: key,
+                label: labels[offset],
+                isToday: isToday,
+                isCleared: isCleared,
+                isSkipped: isSkipped,
+                isFuture: isFuture
+            )
+        }
     }
 
     private var kipState: KipPresentation {
@@ -117,8 +174,8 @@ struct TodayView: View {
                 UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        compactTopStatus
+                    VStack(spacing: 14) {
+                        weekStreakCard
                         kipHeroStage
                         todaysActivityCard
                     }
@@ -137,20 +194,6 @@ struct TodayView: View {
                 loadActiveIdea()
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "flame.fill")
-                            .foregroundStyle(UnstuffTheme.coral)
-                        Text("\(streakCount)")
-                            .font(.system(.subheadline, design: .rounded, weight: .bold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .glassEffect(.regular, in: Capsule())
-                }
-
                 ToolbarItem(placement: .topBarTrailing) {
                     if !store.isPro {
                         Button {
@@ -237,6 +280,7 @@ struct TodayView: View {
                     nextShell: event.nextShell,
                     daysUntilNextShell: event.daysUntilNextShell,
                     isPro: store.isPro,
+                    justUnlockedApps: event.justUnlockedApps,
                     onRequestPro: {
                         showPaywall = true
                     }
@@ -250,22 +294,80 @@ struct TodayView: View {
         activeBeforeImage = ActiveScannedMissionStore.loadBeforeImage(forDayKey: todayKey)
     }
 
-    // MARK: - Compact Status Strip
+    // MARK: - Option A: 7-Day Week Strip + Explicit Streak & Done-Today Card
 
-    private var compactTopStatus: some View {
-        HStack {
-            Text("DAY \(dayNumber) · \(profile.challengeMode.title.uppercased())")
-                .font(.caption.weight(.heavy))
-                .foregroundStyle(UnstuffTheme.coral)
-            Spacer()
-            HStack(spacing: 4) {
-                Image(systemName: "clock")
-                    .font(.caption2.weight(.bold))
-                Text(ChallengeRules.nextMidnight(from: now), style: .relative)
-                    .font(.system(.caption, design: .rounded, weight: .bold))
-                    .monospacedDigit()
+    private var weekStreakCard: some View {
+        SolidContentCard(cornerRadius: 22, padding: 14) {
+            VStack(spacing: 11) {
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        Image(systemName: isDoneToday ? "flame.fill" : "flame")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(isDoneToday ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
+                        Text(streakCount == 0 ? "Start Your Streak" : "\(streakCount)-Day Streak")
+                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                            .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            .contentTransition(.numericText())
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 4) {
+                        Image(systemName: isDoneToday ? "checkmark.circle.fill" : "clock.fill")
+                            .font(.caption2.weight(.bold))
+                        Text(skippedToday ? "Streak Protected" : (isDoneToday ? "Done Today" : "Not Done Today"))
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background((isDoneToday && !skippedToday ? UnstuffTheme.sage : UnstuffTheme.coral).opacity(0.14), in: Capsule())
+                    .foregroundStyle(isDoneToday && !skippedToday ? UnstuffTheme.sage : UnstuffTheme.coral)
+                }
+
+                HStack(spacing: 0) {
+                    ForEach(currentWeekSlots) { slot in
+                        VStack(spacing: 5) {
+                            Text(slot.label)
+                                .font(.system(size: 11, weight: slot.isToday ? .heavy : .semibold, design: .rounded))
+                                .foregroundStyle(slot.isToday ? UnstuffTheme.coral : UnstuffTheme.mutedInk(for: colorScheme))
+
+                            ZStack {
+                                if slot.isCleared {
+                                    Circle()
+                                        .fill(UnstuffTheme.sage)
+                                        .frame(width: 28, height: 28)
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11, weight: .black))
+                                        .foregroundStyle(.white)
+                                } else if slot.isSkipped {
+                                    Circle()
+                                        .fill(UnstuffTheme.coralSoft)
+                                        .frame(width: 28, height: 28)
+                                    Image(systemName: "receipt")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(UnstuffTheme.coral)
+                                } else if slot.isToday {
+                                    Circle()
+                                        .strokeBorder(
+                                            UnstuffTheme.coral,
+                                            style: StrokeStyle(lineWidth: 2, dash: [4, 3])
+                                        )
+                                        .frame(width: 28, height: 28)
+                                    Circle()
+                                        .fill(UnstuffTheme.coral)
+                                        .frame(width: 6, height: 6)
+                                } else {
+                                    Circle()
+                                        .strokeBorder(UnstuffTheme.cardBorder(for: colorScheme), lineWidth: 1.5)
+                                        .frame(width: 28, height: 28)
+                                        .opacity(slot.isFuture ? 0.55 : 0.9)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
             }
-            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
         }
     }
 
@@ -531,6 +633,7 @@ struct TodayView: View {
         thumbnailData: Data?
     ) {
         let wasClearedBefore = completedToday >= quotaToday
+        let wasShieldedBefore = screenTime.isShieldingActive
         let shellBefore = KipStateEngine.shellStage(forCompletedDays: clearedDaySet.count)
 
         let item = DeclutteredItem(
@@ -576,7 +679,8 @@ struct TodayView: View {
                     currentShell: shellAfter,
                     upgradedShell: upgraded,
                     nextShell: nextInfo?.0,
-                    daysUntilNextShell: nextInfo?.1
+                    daysUntilNextShell: nextInfo?.1,
+                    justUnlockedApps: wasShieldedBefore
                 )
             }
         }

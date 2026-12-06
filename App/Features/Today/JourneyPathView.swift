@@ -12,7 +12,9 @@ struct JourneyPathView: View {
     let skippedDays: Set<Int>
     let itemsByDay: [Int: [DeclutteredItem]]
     let currentShell: KipShellStage
+    var isPro: Bool = true
     let onStartToday: () -> Void
+    var onRequestPro: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var inspectedDay: Int?
@@ -254,35 +256,48 @@ struct JourneyPathView: View {
     // MARK: - Shell Upgrade Milestone Card on the Path
 
     private func shellMilestoneCard(shell: KipShellStage, unlocked: Bool) -> some View {
-        SolidContentCard(cornerRadius: 20, padding: 14) {
-            HStack(spacing: 14) {
-                KipMascotView(
-                    shell: shell,
-                    mood: unlocked ? .zen : .eager,
-                    size: 62,
-                    interactive: false
-                )
-                .opacity(unlocked ? 1.0 : 0.55)
-                .saturation(unlocked ? 1.0 : 0.35)
+        let proLocked = ChallengeRules.requiresPro(forShell: shell, isPro: isPro)
+        let effectivelyUnlocked = unlocked && !proLocked
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(unlocked ? "SHELL UNLOCKED!" : "MILESTONE REWARD")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(unlocked ? UnstuffTheme.sage : UnstuffTheme.gold)
-                    Text(shell.title)
-                        .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                    Text(shell.tagline)
-                        .font(.caption)
-                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                        .lineLimit(2)
+        return Button {
+            if proLocked {
+                HapticsAndAudio.shared.playTap()
+                onRequestPro?()
+            } else if effectivelyUnlocked {
+                HapticsAndAudio.shared.playKipBoop()
+            }
+        } label: {
+            SolidContentCard(cornerRadius: 20, padding: 14) {
+                HStack(spacing: 14) {
+                    KipMascotView(
+                        shell: shell,
+                        mood: effectivelyUnlocked ? .zen : .eager,
+                        size: 62,
+                        interactive: false
+                    )
+                    .opacity(effectivelyUnlocked ? 1.0 : 0.55)
+                    .saturation(effectivelyUnlocked ? 1.0 : 0.35)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(proLocked ? "PRO SHELL · 7-DAY FREE TRIAL" : (effectivelyUnlocked ? "SHELL UNLOCKED!" : "MILESTONE REWARD"))
+                            .font(.system(size: 10, weight: .heavy, design: .rounded))
+                            .foregroundStyle(proLocked ? UnstuffTheme.coral : (effectivelyUnlocked ? UnstuffTheme.sage : UnstuffTheme.gold))
+                        Text(shell.title)
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                            .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                        Text(shell.tagline)
+                            .font(.caption)
+                            .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                            .lineLimit(2)
+                    }
+                    Spacer()
+                    Image(systemName: proLocked ? "lock.fill" : (effectivelyUnlocked ? "checkmark.seal.fill" : "sparkles"))
+                        .font(.title3)
+                        .foregroundStyle(proLocked ? UnstuffTheme.coral : (effectivelyUnlocked ? UnstuffTheme.sage : UnstuffTheme.gold))
                 }
-                Spacer()
-                Image(systemName: unlocked ? "checkmark.seal.fill" : "sparkles")
-                    .font(.title3)
-                    .foregroundStyle(unlocked ? UnstuffTheme.sage : UnstuffTheme.gold)
             }
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Past Day Memory Sheet

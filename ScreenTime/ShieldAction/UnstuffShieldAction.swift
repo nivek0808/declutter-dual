@@ -40,7 +40,7 @@ final class UnstuffShieldAction: ShieldActionDelegate {
             let snapshot = SharedSnapshot.load()
             let remaining = max(1, snapshot.remainingToday)
             let content = UNMutableNotificationContent()
-            content.title = "Tap to open Unstuff 🦀"
+            content.title = "Tap to open Unstuff"
             content.body = "Dissolve \(remaining) \(remaining == 1 ? "item" : "items") to unlock your apps — or pay your \(snapshot.preferredSkipTier.shortPrice) Clutter Tax."
             content.sound = .default
 

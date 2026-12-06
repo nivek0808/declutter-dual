@@ -15,33 +15,33 @@ public enum ChallengeMode: String, Codable, CaseIterable, Sendable, Identifiable
 
     public var title: String {
         switch self {
-        case .microZones: "5-Min Micro-Zones"
-        case .dailyFive: "Daily 5 · One Pile"
-        case .classic30: "Classic 30"
+        case .microZones: "The 2-Minute Rule"
+        case .dailyFive: "The Daily 5"
+        case .classic30: "30-Day Minimalism Game"
         }
     }
 
     public var badgeText: String {
         switch self {
-        case .microZones: "GENTLE · RECOMMENDED"
-        case .dailyFive: "STEADY · 150 ITEMS"
-        case .classic30: "HARDCORE · 465 ITEMS"
+        case .microZones: "TINY HABITS · FREE FOREVER"
+        case .dailyFive: "BEATS DECISION FATIGUE · 150 ITEMS"
+        case .classic30: "PROGRESSIVE OVERLOAD · 465 ITEMS"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .microZones: "1 guided 2–5 min spot each day. Snap 1 quick proof photo and you're done."
-        case .dailyFive: "Clear 5 items (or 1 quick pile) a day for 30 days. Big progress, zero burnout."
-        case .classic30: "The viral game: Day 1 = 1 item … Day 30 = 30 items (465 total)."
+        case .microZones: "Backed by BJ Fogg's Tiny Habits: 1 small daily win beats activation energy with zero burnout."
+        case .dailyFive: "Caps daily choices at 5 items (or 1 quick bag) so willpower stays fresh — ~10 full bags in 30 days."
+        case .classic30: "Day 1 = 1 item … Day 30 = 30 items. Starts effortless and rides momentum into a full home reset."
         }
     }
 
     public var methodAttribution: String {
         switch self {
-        case .microZones: "5-Minute No-Mess Zone Method"
-        case .dailyFive: "Daily 5 / One-Pile Method"
-        case .classic30: "30-Day Minimalism Game"
+        case .microZones: "BJ Fogg Tiny Habits / 2-Minute Rule"
+        case .dailyFive: "Decision-Fatigue Bounded Purge"
+        case .classic30: "30-Day Minimalism Game (Progressive Overload)"
         }
     }
 

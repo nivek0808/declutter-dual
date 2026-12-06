@@ -165,23 +165,31 @@ struct ReceiptView: View {
                                 ForEach(items.prefix(20)) { item in
                                     SolidContentCard(cornerRadius: 16, padding: 12) {
                                         HStack(spacing: 12) {
-                                            Image(systemName: item.category.symbolName)
-                                                .foregroundStyle(UnstuffTheme.coral)
-                                                .frame(width: 28)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text("Day \(item.dayNumber) · \(item.category.displayName) ×\(item.quantity)")
-                                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                                if !item.caption.isEmpty {
-                                                    Text(item.caption)
-                                                        .font(.caption)
-                                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                                                        .lineLimit(1)
+                                            if let data = item.thumbnailData, let thumb = UIImage(data: data) {
+                                                Image(uiImage: thumb)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(width: 44, height: 44)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            } else {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .fill(UnstuffTheme.coral.opacity(0.12))
+                                                        .frame(width: 44, height: 44)
+                                                    Image(systemName: item.category.symbolName)
+                                                        .foregroundStyle(UnstuffTheme.coral)
                                                 }
                                             }
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.caption.isEmpty ? "\(item.category.displayName) ×\(item.quantity)" : item.caption)
+                                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                                    .lineLimit(1)
+                                                Text("Day \(item.dayNumber) · \(item.category.displayName) ×\(item.quantity) · \(item.fate.displayName)")
+                                                    .font(.caption)
+                                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                                    .lineLimit(1)
+                                            }
                                             Spacer()
-                                            Text(item.fate.displayName)
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                                         }
                                     }
                                 }
@@ -194,7 +202,6 @@ struct ReceiptView: View {
             .navigationTitle("Clutter Receipt")
             .onAppear {
                 renderShareCard()
-                HapticsAndAudio.shared.playReceiptPrint()
             }
             .onChange(of: items.count) { _, _ in
                 renderShareCard()

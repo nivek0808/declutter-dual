@@ -31,7 +31,7 @@ final class NotificationScheduler {
             id: "unstuff.morning",
             hour: 9,
             minute: 0,
-            title: "Kip is awake 🦀",
+            title: "Kip is awake",
             body: "Fresh day, lighter space. 2 minutes keeps your momentum rolling."
         )
 
@@ -40,7 +40,7 @@ final class NotificationScheduler {
             id: "unstuff.tomorrow.1930",
             hour: 19,
             minute: 30,
-            title: "Kip is peeking out of his box 🦀",
+            title: "Kip is peeking out of his box",
             body: "2 minutes to clear one tiny spot keeps your streak alive before midnight."
         )
 
@@ -48,7 +48,7 @@ final class NotificationScheduler {
             id: "unstuff.tomorrow.2230",
             hour: 22,
             minute: 30,
-            title: "90 minutes left today ⏰",
+            title: "90 minutes left today",
             body: "Grab one quick thing you don't need — snap a 10-second proof photo to save your streak."
         )
 
@@ -76,7 +76,7 @@ final class NotificationScheduler {
             id: "unstuff.evening.2330",
             hour: 23,
             minute: 30,
-            title: "30 minutes left! ⏰",
+            title: "30 minutes left!",
             body: "Quick save: grab \(remainingToday) \(noun) from your nightstand or junk drawer before midnight."
         )
     }

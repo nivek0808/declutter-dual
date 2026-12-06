@@ -30,7 +30,6 @@ final class HapticsAndAudio {
 
     func playTap() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        SoundEngine.shared.play(.softTap)
     }
 
     func playKipBoop() {

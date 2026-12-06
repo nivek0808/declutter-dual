@@ -48,6 +48,7 @@ struct RootView: View {
                             profile: profile,
                             items: items,
                             skips: skips,
+                            showPaywall: $showPaywall,
                             onStartToday: {
                                 selectedTab = .today
                                 showCaptureSheet = true

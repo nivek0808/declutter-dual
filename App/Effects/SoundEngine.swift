@@ -4,7 +4,6 @@ import Observation
 import SwiftUI
 
 enum UnstuffSound: CaseIterable, Sendable {
-    case softTap
     case kipChirp
     case dissolveSparkle
     case missionComplete
@@ -15,7 +14,6 @@ enum UnstuffSound: CaseIterable, Sendable {
 
     var resourceName: String {
         switch self {
-        case .softTap: "sfx_ui_tap"
         case .kipChirp: "sfx_kip_pop"
         case .dissolveSparkle: "sfx_dissolve"
         case .missionComplete: "sfx_day_complete"

@@ -203,8 +203,8 @@ struct OnboardingFlow: View {
                     }
                     .frame(maxWidth: .infinity)
 
-                    Text("Watch your space — and Kip — transform over 30 days.")
-                        .font(.subheadline.weight(.semibold))
+                    Text("Research shows visual clutter spikes daily stress. Clear one spot a day and watch your space — and Kip — transform.")
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                         .multilineTextAlignment(.center)
                 }
@@ -221,7 +221,7 @@ struct OnboardingFlow: View {
             .opacity(revealStage >= 3 ? 1 : 0)
             .offset(y: revealStage >= 3 ? 0 : 12)
 
-            primaryButton("Pick Your Pace") {
+            primaryButton("Pick Your Method") {
                 advance(to: 2)
             }
             .padding(.top, 4)
@@ -230,16 +230,16 @@ struct OnboardingFlow: View {
         }
     }
 
-    // MARK: - Beat 2: Pick Your Daily Pace
+    // MARK: - Beat 2: Pick a Science-Backed Method
 
     private var pacePickerBeat: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Pick your daily pace.")
+                    Text("Pick your method.")
                         .font(.system(.title, design: .rounded, weight: .heavy))
                         .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                    Text("You can switch anytime without losing your streak.")
+                    Text("Three proven habit frameworks. Switch anytime without losing your streak.")
                         .font(.subheadline)
                         .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
                 }
@@ -249,24 +249,24 @@ struct OnboardingFlow: View {
                 VStack(spacing: 12) {
                     paceCard(
                         mode: .microZones,
-                        tag: "RECOMMENDED",
-                        shortLine: "1 tiny 2-minute spot a day."
+                        tag: ChallengeMode.microZones.badgeText,
+                        shortLine: ChallengeMode.microZones.subtitle
                     )
                     .opacity(revealStage >= 2 ? 1 : 0)
                     .offset(y: revealStage >= 2 ? 0 : 14)
 
                     paceCard(
                         mode: .dailyFive,
-                        tag: "STEADY · 150 ITEMS",
-                        shortLine: "5 items or 1 quick pile a day."
+                        tag: ChallengeMode.dailyFive.badgeText,
+                        shortLine: ChallengeMode.dailyFive.subtitle
                     )
                     .opacity(revealStage >= 3 ? 1 : 0)
                     .offset(y: revealStage >= 3 ? 0 : 14)
 
                     paceCard(
                         mode: .classic30,
-                        tag: "HARDCORE · 465 ITEMS",
-                        shortLine: "Day 1 = 1 item … Day 30 = 30 items."
+                        tag: ChallengeMode.classic30.badgeText,
+                        shortLine: ChallengeMode.classic30.subtitle
                     )
                     .opacity(revealStage >= 3 ? 1 : 0)
                     .offset(y: revealStage >= 3 ? 0 : 18)
@@ -302,17 +302,17 @@ struct OnboardingFlow: View {
                 VStack(spacing: 12) {
                     accountabilityCard(
                         style: .appLock,
-                        emoji: "🔒",
+                        symbolName: "lock.shield.fill",
                         badge: "PRO · 7-DAY FREE TRIAL",
                         headline: "Lock Distracting Apps",
-                        line: "Block TikTok & Instagram each morning until today's 2-minute spot is done."
+                        line: "Block TikTok & Instagram each morning until today's win is logged."
                     )
                     .opacity(revealStage >= 2 ? 1 : 0)
                     .offset(y: revealStage >= 2 ? 0 : 14)
 
                     accountabilityCard(
                         style: .clutterTax,
-                        emoji: "💸",
+                        symbolName: "receipt.fill",
                         badge: "FREE FOREVER",
                         headline: "Pay the Clutter Tax",
                         line: "Apps stay open. Set one stake for your entire streak. Stay on track and pay $0 extra."
@@ -664,7 +664,7 @@ struct OnboardingFlow: View {
 
     private func accountabilityCard(
         style: AccountabilityStyle,
-        emoji: String,
+        symbolName: String,
         badge: String,
         headline: String,
         line: String
@@ -677,10 +677,11 @@ struct OnboardingFlow: View {
             }
         } label: {
             HStack(alignment: .top, spacing: 14) {
-                Text(emoji)
-                    .font(.title2)
-                    .frame(width: 36, height: 36)
-                    .background((selected ? UnstuffTheme.coral : UnstuffTheme.kraft).opacity(0.14), in: Circle())
+                Image(systemName: symbolName)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(style == .appLock ? UnstuffTheme.coral : UnstuffTheme.sage)
+                    .frame(width: 40, height: 40)
+                    .background((style == .appLock ? UnstuffTheme.coral : UnstuffTheme.sage).opacity(0.14), in: Circle())
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(badge)

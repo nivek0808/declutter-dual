@@ -9,6 +9,25 @@ struct ReceiptShareCard: View {
     let mood: KipMood
     let summary: ReceiptSummary
 
+    private var staticKipAssetName: String {
+        switch mood {
+        case .celebrating: return "kip_celebrate"
+        case .guilty: return "kip_guilty_melt"
+        case .suspicious: return shell == .movingBox ? "kip_box_sideeye" : shellAssetName
+        case .eager, .zen: return shellAssetName
+        }
+    }
+
+    private var shellAssetName: String {
+        switch shell {
+        case .movingBox: "kip_box_eager"
+        case .shoebox: "kip_shell_shoebox"
+        case .wovenBasket: "kip_shell_basket"
+        case .terracottaBowl: "kip_shell_ceramic"
+        case .liquidGlass: "kip_shell_glass"
+        }
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(
@@ -35,7 +54,11 @@ struct ReceiptShareCard: View {
                         .foregroundStyle(Color(red: 0.14, green: 0.11, blue: 0.10))
                 }
 
-                KipMascotView(shell: shell, mood: mood, size: 170, interactive: false)
+                Image(staticKipAssetName)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 170, height: 170)
 
                 // Thermal receipt block
                 VStack(spacing: 10) {
@@ -73,7 +96,7 @@ struct ReceiptShareCard: View {
                 )
                 .shadow(color: .black.opacity(0.08), radius: 14, y: 6)
 
-                Text("Declutter or Pay · unstuff.app")
+                Text("Unstuff · 2 Minutes a Day · unstuff.app")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color(red: 0.40, green: 0.35, blue: 0.32))
             }

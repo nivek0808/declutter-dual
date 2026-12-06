@@ -8,6 +8,7 @@ struct PathTabView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
     let skips: [SkipEvent]
+    @Binding var showPaywall: Bool
     let onStartToday: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -71,7 +72,9 @@ struct PathTabView: View {
                             skippedDays: skippedDaySet,
                             itemsByDay: itemsByDay,
                             currentShell: effectiveShell,
-                            onStartToday: onStartToday
+                            isPro: store.isPro,
+                            onStartToday: onStartToday,
+                            onRequestPro: { showPaywall = true }
                         )
                     }
                     .padding(.horizontal, 18)

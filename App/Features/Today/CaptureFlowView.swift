@@ -39,6 +39,7 @@ struct CaptureFlowView: View {
     @State private var showOptionalDetails = false
     @State private var dragLook: CGSize = .zero
     @State private var dissolveTriggerPulse = 0
+    @FocusState private var isCaptionFocused: Bool
 
     private var hasReadyCard: Bool {
         capturedImage != nil
@@ -62,6 +63,14 @@ struct CaptureFlowView: View {
                     Button("Cancel") {
                         HapticsAndAudio.shared.playTap()
                         dismiss()
+                    }
+                }
+                if isCaptionFocused {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") {
+                            isCaptionFocused = false
+                        }
+                        .font(.subheadline.weight(.bold))
                     }
                 }
             }
@@ -172,7 +181,9 @@ struct CaptureFlowView: View {
                                 )
                                 .font(.system(.subheadline, design: .rounded, weight: .semibold))
                                 .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                .focused($isCaptionFocused)
                                 .submitLabel(.done)
+                                .onSubmit { isCaptionFocused = false }
                                 .onChange(of: caption) { _, newValue in
                                     if !isTagging && !newValue.isEmpty {
                                         userEditedCaption = true
@@ -233,6 +244,7 @@ struct CaptureFlowView: View {
 
                 // Accessible tap-to-dissolve button — triggers the EXACT same 120Hz particle burst!
                 Button {
+                    isCaptionFocused = false
                     dissolveTriggerPulse += 1
                 } label: {
                     Text(mode == .microZones ? "Dissolve & Log Today's Win" : "Dissolve (\(quantity) \(quantity == 1 ? "Item" : "Items"))")
@@ -345,6 +357,7 @@ struct CaptureFlowView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     private func beforeAfterPreview(before: UIImage, after: UIImage) -> some View {

@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import UIKit
 import UnstuffCore
@@ -7,10 +8,13 @@ struct ReceiptView: View {
     let items: [DeclutteredItem]
     let skips: [SkipEvent]
     @Binding var showPaywall: Bool
+    var onStateMutated: () -> Void = {}
 
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
     @State private var renderedShareImage: UIImage?
+    @State private var inspectedItem: DeclutteredItem?
 
     private var summary: ReceiptSummary {
         ReceiptLedger.summarize(
@@ -23,20 +27,24 @@ struct ReceiptView: View {
         ChallengeRules.dayNumber(startDate: profile.startDate)
     }
 
+    private var progress: ChallengeProgressSnapshot {
+        let loggedByDay = Dictionary(grouping: items, by: \.dayNumber)
+            .mapValues { $0.reduce(0) { $0 + $1.quantity } }
+        return ChallengeRules.evaluateProgress(
+            mode: profile.challengeMode,
+            currentDay: dayNumber,
+            dailyTidyGoal: profile.dailyTidyGoal,
+            loggedByDay: loggedByDay,
+            skippedDays: Set(skips.map(\.dayNumber))
+        )
+    }
+
     private var clearedDaySet: Set<Int> {
-        var set = Set<Int>()
-        let grouped = Dictionary(grouping: items, by: \.dayNumber)
-        for (day, dayItems) in grouped {
-            let count = dayItems.reduce(0) { $0 + $1.quantity }
-            let q = ChallengeRules.quota(mode: profile.challengeMode, dayNumber: day, dailyTidyGoal: profile.dailyTidyGoal)
-            if count >= q { set.insert(day) }
-        }
-        for s in skips { set.insert(s.dayNumber) }
-        return set
+        progress.clearedDays
     }
 
     private var streakCount: Int {
-        ChallengeRules.computeStreak(completedOrSkippedDays: clearedDaySet, todayDayNumber: dayNumber)
+        progress.streakCount
     }
 
     private var currentShell: KipShellStage {
@@ -155,43 +163,59 @@ struct ReceiptView: View {
                             }
                         }
 
-                        // Recent dissolved archive
+                        // Recent dissolved archive (tap any entry to view photo, edit caption, or delete)
                         if !items.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("RECENTLY UNSTUFFED")
-                                    .font(.caption.weight(.heavy))
-                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                HStack {
+                                    Text("RECENTLY UNSTUFFED")
+                                        .font(.caption.weight(.heavy))
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                    Spacer()
+                                    Text("Tap to edit")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                }
 
-                                ForEach(items.prefix(20)) { item in
-                                    SolidContentCard(cornerRadius: 16, padding: 12) {
-                                        HStack(spacing: 12) {
-                                            if let data = item.thumbnailData, let thumb = UIImage(data: data) {
-                                                Image(uiImage: thumb)
-                                                    .resizable()
-                                                    .scaledToFill()
-                                                    .frame(width: 44, height: 44)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                            } else {
-                                                ZStack {
-                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                        .fill(UnstuffTheme.coral.opacity(0.12))
+                                ForEach(items.prefix(30)) { item in
+                                    Button {
+                                        HapticsAndAudio.shared.playTap()
+                                        inspectedItem = item
+                                    } label: {
+                                        SolidContentCard(cornerRadius: 16, padding: 12) {
+                                            HStack(spacing: 12) {
+                                                if let data = item.thumbnailData, let thumb = UIImage(data: data) {
+                                                    Image(uiImage: thumb)
+                                                        .resizable()
+                                                        .scaledToFill()
                                                         .frame(width: 44, height: 44)
-                                                    Image(systemName: item.category.symbolName)
-                                                        .foregroundStyle(UnstuffTheme.coral)
+                                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                } else {
+                                                    ZStack {
+                                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                            .fill(UnstuffTheme.coral.opacity(0.12))
+                                                            .frame(width: 44, height: 44)
+                                                        Image(systemName: item.category.symbolName)
+                                                            .foregroundStyle(UnstuffTheme.coral)
+                                                    }
                                                 }
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(item.caption.isEmpty ? "\(item.category.displayName) ×\(item.quantity)" : item.caption)
+                                                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                                        .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                                                        .lineLimit(1)
+                                                    Text("Day \(item.dayNumber) · \(item.category.displayName) ×\(item.quantity) · \(item.fate.displayName)")
+                                                        .font(.caption)
+                                                        .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                                        .lineLimit(1)
+                                                }
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme).opacity(0.6))
                                             }
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(item.caption.isEmpty ? "\(item.category.displayName) ×\(item.quantity)" : item.caption)
-                                                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                                    .lineLimit(1)
-                                                Text("Day \(item.dayNumber) · \(item.category.displayName) ×\(item.quantity) · \(item.fate.displayName)")
-                                                    .font(.caption)
-                                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
-                                                    .lineLimit(1)
-                                            }
-                                            Spacer()
                                         }
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -208,6 +232,24 @@ struct ReceiptView: View {
             }
             .onChange(of: skips.count) { _, _ in
                 renderShareCard()
+            }
+            .sheet(item: $inspectedItem) { item in
+                LoggedItemEditSheet(
+                    item: item,
+                    onSave: { newCaption in
+                        item.caption = newCaption.trimmingCharacters(in: .whitespacesAndNewlines)
+                        try? modelContext.save()
+                        renderShareCard()
+                        onStateMutated()
+                    },
+                    onDelete: {
+                        modelContext.delete(item)
+                        try? modelContext.save()
+                        renderShareCard()
+                        onStateMutated()
+                    }
+                )
+                .presentationDetents([.medium, .large])
             }
         }
     }
@@ -244,5 +286,109 @@ struct ReceiptView: View {
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3.0
         renderedShareImage = renderer.uiImage
+    }
+}
+
+private struct LoggedItemEditSheet: View {
+    let item: DeclutteredItem
+    let onSave: (String) -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var captionText: String = ""
+    @State private var showDeleteConfirm = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if let data = item.thumbnailData, let img = UIImage(data: data) {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 220)
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        }
+
+                        SolidContentCard(cornerRadius: 20, padding: 16) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("WHAT YOU CLEARED")
+                                    .font(.caption2.weight(.heavy))
+                                    .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                                TextField("Describe what you cleared", text: $captionText)
+                                    .font(.system(.body, design: .rounded, weight: .semibold))
+                                    .focused($isFocused)
+                                    .submitLabel(.done)
+                                    .onSubmit { isFocused = false }
+                                    .padding(12)
+                                    .background(UnstuffTheme.canvas(for: colorScheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                HStack(spacing: 8) {
+                                    Label("Day \(item.dayNumber)", systemImage: "calendar")
+                                    Text("·")
+                                    Label(item.category.displayName, systemImage: item.category.symbolName)
+                                    Text("·")
+                                    Text("×\(item.quantity) \(item.fate.displayName)")
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                            }
+                        }
+
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            onSave(captionText)
+                            dismiss()
+                        } label: {
+                            Text("Save Changes")
+                                .font(.system(.headline, design: .rounded, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .foregroundStyle(.white)
+                        }
+                        .glassEffect(.regular.tint(UnstuffTheme.coral).interactive(), in: Capsule())
+
+                        Button(role: .destructive) {
+                            HapticsAndAudio.shared.playTap()
+                            showDeleteConfirm = true
+                        } label: {
+                            Label("Delete Entry", systemImage: "trash")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.red)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    .padding(20)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .navigationTitle("Logged Win")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                captionText = item.caption
+            }
+            .alert("Delete this logged win?", isPresented: $showDeleteConfirm) {
+                Button("Delete", role: .destructive) {
+                    onDelete()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes the entry from your Clutter Receipt and recalculates today's progress.")
+            }
+        }
     }
 }

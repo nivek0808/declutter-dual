@@ -18,6 +18,7 @@ final class UserProfile {
     var lastFreeEscapeDayKey: String?
     var missionSwapOffset: Int = 0
     var triggerAnchorRaw: String = DailyTriggerAnchor.afterCoffee.rawValue
+    var liveActivityEnabled: Bool = true
 
     init(
         id: UUID = UUID(),
@@ -33,7 +34,8 @@ final class UserProfile {
         isAppLockShielded: Bool = false,
         lastFreeEscapeDayKey: String? = nil,
         missionSwapOffset: Int = 0,
-        triggerAnchor: DailyTriggerAnchor = .afterCoffee
+        triggerAnchor: DailyTriggerAnchor = .afterCoffee,
+        liveActivityEnabled: Bool = true
     ) {
         self.id = id
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -49,6 +51,7 @@ final class UserProfile {
         self.lastFreeEscapeDayKey = lastFreeEscapeDayKey
         self.missionSwapOffset = missionSwapOffset
         self.triggerAnchorRaw = triggerAnchor.rawValue
+        self.liveActivityEnabled = liveActivityEnabled
     }
 
     var challengeMode: ChallengeMode {

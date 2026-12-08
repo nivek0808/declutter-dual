@@ -594,6 +594,20 @@ struct SettingsView: View {
                 ))
                 .tint(UnstuffTheme.coral)
 
+                Toggle("Lock Screen Live Activity", isOn: Binding(
+                    get: { profile.liveActivityEnabled },
+                    set: { newValue in
+                        HapticsAndAudio.shared.playTap()
+                        profile.liveActivityEnabled = newValue
+                        try? modelContext.save()
+                        if !newValue {
+                            Task { await LiveActivityController.shared.endAll() }
+                        }
+                        onStateMutated()
+                    }
+                ))
+                .tint(UnstuffTheme.coral)
+
                 Button("Start New Season (Reset Day Counter)") {
                     HapticsAndAudio.shared.playTap()
                     showResetConfirm = true

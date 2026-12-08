@@ -49,6 +49,7 @@ struct JourneyPathView: View {
                             let xOffset = windingOffset(forDay: day)
                             VStack(spacing: 6) {
                                 dayNodeRow(day: day, xOffset: xOffset)
+                                    .id("day-\(day)")
 
                                 // Shell upgrade milestone chest banner at Days 5, 12, 20, 30
                                 if let milestone = shellMilestone(forDay: day) {

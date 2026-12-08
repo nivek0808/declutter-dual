@@ -8,13 +8,14 @@ struct PathTabView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
     let skips: [SkipEvent]
+    var referenceDate: Date = Date()
     @Binding var showPaywall: Bool
     let onStartToday: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     var store = StoreManager.shared
 
-    private var now: Date { Date() }
+    private var now: Date { referenceDate }
     private var dayNumber: Int { ChallengeRules.dayNumber(startDate: profile.startDate, now: now) }
 
     private var itemsByDay: [Int: [DeclutteredItem]] {
@@ -68,25 +69,38 @@ struct PathTabView: View {
             ZStack {
                 UnstuffTheme.canvas(for: colorScheme).ignoresSafeArea()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        momentumSummaryCard
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 18) {
+                            momentumSummaryCard
 
-                        JourneyPathView(
-                            currentDay: dayNumber,
-                            mode: profile.challengeMode,
-                            clearedDays: clearedDaySet,
-                            skippedDays: skippedDaySet,
-                            itemsByDay: itemsByDay,
-                            currentShell: effectiveShell,
-                            isPro: store.isPro,
-                            onStartToday: onStartToday,
-                            onRequestPro: { showPaywall = true }
-                        )
+                            JourneyPathView(
+                                currentDay: dayNumber,
+                                mode: profile.challengeMode,
+                                clearedDays: clearedDaySet,
+                                skippedDays: skippedDaySet,
+                                itemsByDay: itemsByDay,
+                                currentShell: effectiveShell,
+                                isPro: store.isPro,
+                                onStartToday: onStartToday,
+                                onRequestPro: { showPaywall = true }
+                            )
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 32)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 8)
-                    .padding(.bottom, 32)
+                    .onAppear {
+                        let targetDay = min(max(1, dayNumber), 30)
+                        if targetDay > 3 {
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(160))
+                                withAnimation(.easeInOut(duration: 0.45)) {
+                                    proxy.scrollTo("day-\(targetDay)", anchor: .center)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle("30-Day Path")

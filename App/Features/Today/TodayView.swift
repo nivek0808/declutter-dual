@@ -9,6 +9,7 @@ struct TodayView: View {
     let profile: UserProfile
     let items: [DeclutteredItem]
     let skips: [SkipEvent]
+    var referenceDate: Date = Date()
     @Binding var showCaptureSheet: Bool
     @Binding var showSkipSheet: Bool
     @Binding var showPaywall: Bool
@@ -25,6 +26,7 @@ struct TodayView: View {
     @State private var tapSeed = 0
     @State private var celebrationEvent: CelebrationPayload?
     @State private var showInspiration = false
+    @State private var showFocusTimer = false
     @State private var activeIdeaRecord: ActiveScannedMission?
     @State private var activeBeforeImage: UIImage?
 
@@ -51,7 +53,7 @@ struct TodayView: View {
         let isFuture: Bool
     }
 
-    private var now: Date { Date() }
+    private var now: Date { referenceDate }
     private var dayNumber: Int { ChallengeRules.dayNumber(startDate: profile.startDate, now: now) }
     private var todayKey: String { ChallengeRules.dayKey(for: now) }
 
@@ -205,6 +207,19 @@ struct TodayView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 loadActiveIdea()
+            }
+            .onChange(of: referenceDate) { _, _ in
+                loadActiveIdea()
+                customTapQuip = nil
+            }
+            .sheet(isPresented: $showFocusTimer) {
+                FocusTimerSheet(
+                    shell: kipState.shell,
+                    activeIdeaTitle: activeIdea?.title,
+                    onSnapProof: {
+                        showCaptureSheet = true
+                    }
+                )
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -578,33 +593,46 @@ struct TodayView: View {
                     Spacer(minLength: 0)
                 }
 
-                // Optional Inspiration Helper (Quick 2-Min Ideas + AI Room Scan)
+                // Optional Helpers: 2-Min Focus Timer + Inspiration (Quick Ideas & AI Room Scan)
                 if remainingToday > 0 && !skippedToday {
                     Divider()
-                    Button {
-                        HapticsAndAudio.shared.playTap()
-                        showInspiration = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "lightbulb.fill")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(UnstuffTheme.coral)
-                            Text(activeIdea != nil ? "Try a different idea or AI scan" : "Can't decide? Get Inspiration")
-                                .font(.system(.footnote, design: .rounded, weight: .bold))
-                                .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
-                            Spacer()
-                            Text("IDEAS · AI")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(UnstuffTheme.coral.opacity(0.14), in: Capsule())
-                                .foregroundStyle(UnstuffTheme.coral)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(UnstuffTheme.mutedInk(for: colorScheme))
+                    HStack(spacing: 10) {
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            showFocusTimer = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "timer")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.sage)
+                                Text("2-Min Timer")
+                                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(UnstuffTheme.sage.opacity(0.12), in: Capsule())
                         }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            HapticsAndAudio.shared.playTap()
+                            showInspiration = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "lightbulb.fill")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(UnstuffTheme.coral)
+                                Text(activeIdea != nil ? "New Idea · AI" : "Inspiration · AI")
+                                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                                    .foregroundStyle(UnstuffTheme.ink(for: colorScheme))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(UnstuffTheme.coral.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }

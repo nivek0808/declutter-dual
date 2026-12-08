@@ -9,8 +9,18 @@ final class LiveActivityController {
     static let shared = LiveActivityController()
     private init() {}
 
-    func sync(with snapshot: SharedSnapshot, kip: KipPresentation) async {
+    func sync(with snapshot: SharedSnapshot, kip: KipPresentation, enabled: Bool = true) async {
         #if canImport(ActivityKit)
+        let existing = Activity<UnstuffActivityAttributes>.activities
+
+        // Immediately end all active Live Activities when disabled or once today's quota is complete.
+        if !enabled || snapshot.isQuotaMet {
+            for activity in existing {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            return
+        }
+
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
 
         let state = UnstuffActivityAttributes.ContentState(
@@ -24,17 +34,11 @@ final class LiveActivityController {
             isAppLockActive: snapshot.isAppLockShielded
         )
 
-        let existing = Activity<UnstuffActivityAttributes>.activities
-
-        // End active Live Activity once today's quota is complete (after showing brief celebration state)
-        if snapshot.isQuotaMet {
-            for activity in existing {
-                await activity.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(.now.addingTimeInterval(20)))
-            }
-            return
-        }
-
         if let current = existing.first {
+            // End any stray duplicate Live Activities so only one card ever exists
+            for duplicate in existing.dropFirst() {
+                await duplicate.end(nil, dismissalPolicy: .immediate)
+            }
             await current.update(ActivityContent(state: state, staleDate: ChallengeRules.nextMidnight()))
         } else {
             let attributes = UnstuffActivityAttributes(challengeName: snapshot.mode.title)

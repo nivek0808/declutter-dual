@@ -7,6 +7,7 @@ struct RootView: View {
     @Binding var deepLinkAction: UnstuffDeepLink?
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var profiles: [UserProfile]
     @Query(sort: \DeclutteredItem.createdAt, order: .reverse) private var items: [DeclutteredItem]
     @Query(sort: \SkipEvent.createdAt, order: .reverse) private var skips: [SkipEvent]
@@ -15,6 +16,7 @@ struct RootView: View {
     @State private var showCaptureSheet = false
     @State private var showSkipSheet = false
     @State private var showPaywall = false
+    @State private var currentReferenceDate = Date()
 
     enum AppTab: Hashable {
         case today
@@ -36,6 +38,7 @@ struct RootView: View {
                             profile: profile,
                             items: items,
                             skips: skips,
+                            referenceDate: currentReferenceDate,
                             showCaptureSheet: $showCaptureSheet,
                             showSkipSheet: $showSkipSheet,
                             showPaywall: $showPaywall,
@@ -48,6 +51,7 @@ struct RootView: View {
                             profile: profile,
                             items: items,
                             skips: skips,
+                            referenceDate: currentReferenceDate,
                             showPaywall: $showPaywall,
                             onStartToday: {
                                 selectedTab = .today
@@ -61,7 +65,8 @@ struct RootView: View {
                             profile: profile,
                             items: items,
                             skips: skips,
-                            showPaywall: $showPaywall
+                            showPaywall: $showPaywall,
+                            onStateMutated: { syncExtensions(profile: profile) }
                         )
                     }
 
@@ -94,10 +99,28 @@ struct RootView: View {
                     deepLinkAction = nil
                 }
                 .onAppear {
+                    currentReferenceDate = Date()
+                    syncExtensions(profile: profile)
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .active {
+                        currentReferenceDate = Date()
+                        syncExtensions(profile: profile)
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                    currentReferenceDate = Date()
+                    syncExtensions(profile: profile)
+                }
+                .onChange(of: items.count) { _, _ in
+                    syncExtensions(profile: profile)
+                }
+                .onChange(of: skips.count) { _, _ in
                     syncExtensions(profile: profile)
                 }
             } else {
                 OnboardingFlow(existingProfile: activeProfile) { profile in
+                    currentReferenceDate = Date()
                     syncExtensions(profile: profile)
                 }
             }
@@ -120,10 +143,15 @@ struct RootView: View {
         let dayNumber = ChallengeRules.dayNumber(startDate: profile.startDate, now: now)
         let todayKey = ChallengeRules.dayKey(for: now)
 
-        let skippedToday = skips.contains { $0.dayKey == todayKey }
-        let loggedByDay = Dictionary(grouping: items, by: \.dayNumber)
+        // Fetch fresh records directly from SwiftData so we never read a stale @Query snapshot
+        // right after insert/delete/skip mutations.
+        let freshItems = (try? modelContext.fetch(FetchDescriptor<DeclutteredItem>())) ?? items
+        let freshSkips = (try? modelContext.fetch(FetchDescriptor<SkipEvent>())) ?? skips
+
+        let skippedToday = freshSkips.contains { $0.dayKey == todayKey }
+        let loggedByDay = Dictionary(grouping: freshItems, by: \.dayNumber)
             .mapValues { $0.reduce(0) { $0 + $1.quantity } }
-        let skippedDaySet = Set(skips.map(\.dayNumber))
+        let skippedDaySet = Set(freshSkips.map(\.dayNumber))
 
         let progress = ChallengeRules.evaluateProgress(
             mode: profile.challengeMode,
@@ -133,7 +161,7 @@ struct RootView: View {
             skippedDays: skippedDaySet
         )
 
-        let completedToday = items
+        let completedToday = freshItems
             .filter { $0.dayKey == todayKey }
             .reduce(0) { $0 + $1.quantity }
         let effectiveQuota = progress.effectiveQuotaToday
@@ -141,8 +169,8 @@ struct RootView: View {
         let streak = progress.streakCount
 
         let ledger = ReceiptLedger.summarize(
-            items: items.map { ReceiptEntryInput(quantity: $0.quantity, category: $0.category, fate: $0.fate, lootCents: $0.lootCents) },
-            skips: skips.map { SkipTaxInput(amountCents: $0.amountCents, dayNumber: $0.dayNumber) }
+            items: freshItems.map { ReceiptEntryInput(quantity: $0.quantity, category: $0.category, fate: $0.fate, lootCents: $0.lootCents) },
+            skips: freshSkips.map { SkipTaxInput(amountCents: $0.amountCents, dayNumber: $0.dayNumber) }
         )
 
         if progress.remainingToday == 0 || skippedToday {
@@ -178,14 +206,19 @@ struct RootView: View {
             skippedToday: skippedToday
         )
 
+        let liveActivityEnabled = profile.liveActivityEnabled
+        let remindersEnabled = profile.remindersEnabled
+        let skipTier = profile.preferredSkipTier
+        let triggerAnchor = profile.triggerAnchor
+
         Task {
-            await LiveActivityController.shared.sync(with: snapshot, kip: kip)
+            await LiveActivityController.shared.sync(with: snapshot, kip: kip, enabled: liveActivityEnabled)
             await NotificationScheduler.shared.rescheduleDailyNudges(
-                enabled: profile.remindersEnabled,
+                enabled: remindersEnabled,
                 dayNumber: dayNumber,
                 remainingToday: progress.remainingToday,
-                skipTier: profile.preferredSkipTier,
-                triggerAnchor: profile.triggerAnchor
+                skipTier: skipTier,
+                triggerAnchor: triggerAnchor
             )
         }
     }

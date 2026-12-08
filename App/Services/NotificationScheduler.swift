@@ -25,7 +25,11 @@ final class NotificationScheduler {
         triggerAnchor: DailyTriggerAnchor = .afterCoffee
     ) async {
         center.removeAllPendingNotificationRequests()
-        guard enabled else { return }
+        guard enabled else {
+            center.removeAllDeliveredNotifications()
+            try? await center.setBadgeCount(0)
+            return
+        }
 
         // Implementation Intention ("if-then") routine anchor nudge every day
         scheduleCalendarNotification(
@@ -53,8 +57,12 @@ final class NotificationScheduler {
             body: "Grab one quick thing you don't need — snap a 10-second proof photo to save your streak."
         )
 
-        // Escalating evening nudges if items still remain today
-        guard remainingToday > 0 else { return }
+        // Clear any already-delivered notifications from Notification Center once today's goal is complete!
+        guard remainingToday > 0 else {
+            center.removeAllDeliveredNotifications()
+            try? await center.setBadgeCount(0)
+            return
+        }
         let noun = remainingToday == 1 ? "item" : "items"
 
         scheduleTodayReminder(
